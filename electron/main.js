@@ -835,7 +835,7 @@ app.whenReady().then(() => {
         }
       }
       const currentCfg = vm.getConfig();
-      if (env.qemuInstalled && env.disk.diskExists && !currentCfg.osInstalled && !env.iso?.valid && !currentCfg.isoPath) {
+      if (env.qemuInstalled && env.disk.diskExists && !env.iso?.valid) {
         mainWin?.webContents.send('vm:boot-state', {
           phase: 'needs-iso',
           env,
