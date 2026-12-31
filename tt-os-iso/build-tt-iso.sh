@@ -142,7 +142,7 @@ chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
 echo "[5/7] 커널·GUI·Electron 라이브러리·한글 폰트·오디오·네트워크 설치 중..."
 PACKAGES=(
   linux-image-generic casper initramfs-tools systemd-sysv libpam-systemd dbus-user-session udev
-  xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit openbox dbus-x11 unclutter x11-xserver-utils
+  xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit openbox dbus-x11 unclutter x11-xserver-utils xterm
   network-manager wpasupplicant pipewire pipewire-pulse wireplumber alsa-utils
   fonts-noto-cjk fonts-noto-color-emoji locales
   libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
@@ -185,6 +185,35 @@ update-initramfs -u
 apt-get clean
 HOOK
 
+
+# tty1 자동 로그인 후 Xorg/Openbox를 시작하고 T-T Electron을 전체 화면으로 실행.
+# 이전 버전은 getty 로그인 후 셸 프롬프트만 표시했으므로 GUI 자동 시작을 명시적으로 구성한다.
+cat > "$ROOTFS/home/tt/.bash_profile" << 'BASH_PROFILE'
+if [ -z "${DISPLAY:-}" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
+  exec startx -- -nolisten tcp vt1
+fi
+BASH_PROFILE
+
+cat > "$ROOTFS/home/tt/.xinitrc" << 'XINITRC'
+#!/bin/sh
+xset s off
+xset s noblank
+xset -dpms
+xrandr --auto >/dev/null 2>&1 || true
+exec openbox-session
+XINITRC
+
+mkdir -p "$ROOTFS/home/tt/.config/openbox"
+cat > "$ROOTFS/home/tt/.config/openbox/autostart" << 'OPENBOX_AUTOSTART'
+#!/bin/sh
+xsetroot -solid '#f7e8ef' >/dev/null 2>&1 || true
+unclutter -idle 1 -root >/dev/null 2>&1 &
+sleep 1
+exec /usr/local/bin/tt-os-launch.sh
+OPENBOX_AUTOSTART
+chmod 755 "$ROOTFS/home/tt/.xinitrc" "$ROOTFS/home/tt/.config/openbox/autostart"
+chown -R tt:tt "$ROOTFS/home/tt"
+
 rm -f "$ROOTFS/usr/sbin/policy-rc.d"
 : > "$ROOTFS/etc/machine-id"
 cleanup
@@ -213,6 +242,7 @@ rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
 grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V52
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
+printf '%s\\n' '2027.01.01-gui1' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
