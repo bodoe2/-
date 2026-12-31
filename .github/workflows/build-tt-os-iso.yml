@@ -1,0 +1,62 @@
+name: Build T-T OS ISO (Ubuntu 24.04)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'tt-os-iso/**'
+      - 'app/**'
+      - 'app-packages/**'
+      - 'electron/**'
+      - 'package.json'
+      - '.github/workflows/build-tt-os-iso.yml'
+
+jobs:
+  build-linux-iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install npm dependencies & bundle noVNC
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts
+          npm run bundle:novnc
+
+      - name: Verify Linux ISO build prerequisites (strict)
+        run: |
+          node scripts/verify-bundle.js --mode=linux --strict
+          bash tt-os-iso/verify-tt-os.sh --static
+
+      - name: Build Ubuntu 24.04 T-T OS ISO
+        shell: bash
+        run: sudo bash tt-os-iso/build-tt-iso.sh 2>&1 | tee build.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - name: Verify generated ISO (CD001 header & SHA256)
+        run: |
+          bash tt-os-iso/verify-tt-os.sh
+          ls -lh dist/T-T-OS-x64.iso dist/T-T-OS-x64.iso.sha256
+          cat dist/T-T-OS-x64.iso.sha256
+
+      - name: Upload T-T-OS-x64.iso artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: T-T-OS-x64-ISO
+          path: |
+            dist/T-T-OS-x64.iso
+            dist/T-T-OS-x64.iso.sha256
+          retention-days: 14
