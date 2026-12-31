@@ -32,6 +32,7 @@ class BrowserManager {
     this.downloadDir = (this.db && this.db.getSetting('download_dir')) || this.paths.downloads;
     this.tabs = new Map();
     this.activeTabId = null;
+    this.lastBounds = null;
     this.activeDownloads = new Map();
 
     // Keep legacy partition name so existing logins/cookies survive T-T upgrades
@@ -253,6 +254,7 @@ class BrowserManager {
 
   showTab(tabId, bounds) {
     this.activeTabId = tabId;
+    if (bounds) this.lastBounds = { ...bounds };
     for (const [id, { view }] of this.tabs.entries()) {
       const visible = id === tabId;
       view.setVisible(visible);
@@ -268,6 +270,7 @@ class BrowserManager {
   }
 
   syncBounds(tabId, bounds) {
+    if (tabId === this.activeTabId && bounds) this.lastBounds = { ...bounds };
     const entry = this.tabs.get(tabId);
     if (!entry || !bounds) return;
     entry.view.setBounds({
@@ -280,6 +283,12 @@ class BrowserManager {
 
   hideAll() {
     for (const { view } of this.tabs.values()) view.setVisible(false);
+  }
+
+  showActive() {
+    if (!this.activeTabId || !this.tabs.has(this.activeTabId)) return false;
+    this.showTab(this.activeTabId, this.lastBounds);
+    return true;
   }
 
   nav(tabId, action) {
