@@ -1,0 +1,14 @@
+{
+  "id": "pixel-clock",
+  "name": "픽셀 탁상시계",
+  "icon": "🕰️",
+  "version": "1.0.0",
+  "author": "MY LITTLE OS Team",
+  "apiVersion": "3.0",
+  "permissions": [
+    "none"
+  ],
+  "category": "꾸미기",
+  "description": "책상 위에 올려두는 큰 디지털 시계",
+  "entry": "index.html"
+}

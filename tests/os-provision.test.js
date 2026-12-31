@@ -1,0 +1,123 @@
+// Simulates Windows: fake wsl.exe / powershell results, real provisioner code.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+const { WslSetup, DISTRO, UAC_CANCELLED } = require('../electron/wslSetup');
+const { OsProvisioner } = require('../electron/osProvisioner');
+
+function machine({ wsl = true, distro = true, uac = 'ok', init = true, appx = false } = {}) {
+  const m = { wsl, distro, calls: [], uptime: 10000, now: 20_000_000 };
+  m.run = async (cmd, args) => {
+    const a = args.join(' ');
+    m.calls.push(`${path.win32.basename(cmd)} ${a}`);
+    const ok = (out = '') => ({ code: 0, out });
+    const fail = (code = 1, out = '') => ({ code, out });
+    if (cmd.endsWith('powershell.exe')) {
+      if (uac === 'cancel') return fail(UAC_CANCELLED);
+      return fail(3010);
+    }
+    if (cmd === 'ubuntu2404.exe') { m.distro = true; return ok(); }
+    if (a === '--status') return m.wsl ? ok() : fail();
+    if (a === '-l -q') return m.distro ? ok(`${DISTRO}\n`) : fail(4294967295);
+    if (a === '-l -v') return ok(`  NAME STATE VERSION\n* ${DISTRO} Stopped 2\n`);
+    if (a.startsWith('--install -d')) { if (!appx) m.distro = true; return ok(); }
+    if (a.endsWith('--exec true')) return init ? ok() : fail(1, 'first run not finished');
+    return ok();
+  };
+  m.setup = new WslSetup({ run: m.run, uptime: () => m.uptime, now: () => m.now });
+  return m;
+}
+
+function isoBytes() {
+  const b = Buffer.alloc(0x10000);
+  b.write('CD001', 0x8001);
+  return b;
+}
+
+/** Fake build process that writes what build-tt-iso.sh would write. */
+function fakeSpawn(seen, { exit = 0 } = {}) {
+  return (cmd, args) => {
+    seen.push({ cmd, args });
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    setImmediate(() => {
+      child.stdout.emit('data', '[4/7] rootfs\n');
+      if (exit === 0) {
+        const out = args[args.length - 1];
+        const data = isoBytes();
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
+      } else child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
+      child.emit('exit', exit);
+    });
+    return child;
+  };
+}
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ttos-'));
+const prov = (root, m, seen, opts) => new OsProvisioner(root, {
+  platform: 'win32', wslSetup: m.setup, spawnFn: fakeSpawn(seen, opts), projectRoot: path.join(__dirname, '..')
+});
+const run = (p, extra = {}) => p.ensureIsoBuiltOnce({ minIsoBytes: 1, ...extra });
+
+test('no WSL: asks first, never elevates on its own', async () => {
+  const m = machine({ wsl: false, distro: false });
+  const res = await run(prov(tmp(), m, []));
+  assert.equal(res.phase, 'needs-wsl');
+  assert.ok(!m.calls.some(c => c.startsWith('powershell')));
+});
+
+test('cancelled UAC is reported, not treated as success', async () => {
+  const m = machine({ wsl: false, distro: false, uac: 'cancel' });
+  const res = await run(prov(tmp(), m, []), { allowSetup: true });
+  assert.equal(res.ok, false);
+  assert.equal(res.phase, 'needs-wsl');
+});
+
+test('WSL install needs a reboot, then resumes and builds', async () => {
+  const root = tmp(); const seen = [];
+  const m = machine({ wsl: false, distro: false });
+  assert.equal((await run(prov(root, m, seen), { allowSetup: true })).phase, 'needs-reboot');
+  assert.equal((await run(prov(root, m, seen))).phase, 'needs-reboot', 'still pending without reboot');
+  assert.equal(seen.length, 0);
+  m.wsl = true; m.uptime = 1; m.now = 30_000_000;
+  const res = await run(prov(root, m, seen));
+  assert.equal(res.ok, true);
+  assert.ok(m.calls.some(c => c.includes(`--install -d ${DISTRO} --no-launch`)));
+});
+
+test('missing distro installs without admin (store image path)', async () => {
+  const seen = [];
+  const m = machine({ distro: false, appx: true });
+  const res = await run(prov(tmp(), m, seen));
+  assert.equal(res.ok, true);
+  assert.ok(m.calls.includes('ubuntu2404.exe install --root'));
+  assert.deepEqual(seen[0].args.slice(0, 7), ['-d', DISTRO, '-u', 'root', '--exec', 'bash', '-c']);
+});
+
+test('distro that cannot start asks for its first-time setup', async () => {
+  assert.equal((await run(prov(tmp(), machine({ init: false }), []))).phase, 'needs-init');
+});
+
+test('valid ISO is reused; ISO without SHA256 is rebuilt', async () => {
+  const root = tmp(); const seen = [];
+  await run(prov(root, machine(), seen));
+  assert.equal((await run(prov(root, machine(), seen))).reused, true);
+  assert.equal(seen.length, 1);
+  fs.unlinkSync(path.join(root, 'os', 'iso', 'T-T-OS-x64.iso.sha256'));
+  assert.equal((await run(prov(root, machine(), seen))).reused, false);
+  assert.equal(seen.length, 2);
+});
+
+test('failed build shows an error and retry works', async () => {
+  const root = tmp(); const seen = [];
+  const p = prov(root, machine(), seen, { exit: 100 });
+  assert.equal((await run(p)).ok, false);
+  assert.equal(p.state.phase, 'error');
+  assert.equal((await run(prov(root, machine(), seen), { forceRetry: true })).ok, true);
+});

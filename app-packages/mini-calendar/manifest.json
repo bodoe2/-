@@ -1,0 +1,14 @@
+{
+  "id": "mini-calendar",
+  "name": "미니 달력",
+  "icon": "📅",
+  "version": "1.0.0",
+  "author": "MY LITTLE OS Team",
+  "apiVersion": "3.0",
+  "permissions": [
+    "none"
+  ],
+  "category": "일정",
+  "description": "오늘 날짜와 이번 달 달력을 보여주는 빈티지 캘린더",
+  "entry": "index.html"
+}

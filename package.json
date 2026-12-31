@@ -1,0 +1,111 @@
+{
+  "name": "t-t",
+  "version": "3.9.6",
+  "description": "T-T v3.9.6 - OneDrive-Aware Real Desktop Sync, Shortcut vs File Distinction, Exact Drop Target Routing & Path Deduplication",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "build:win": "electron-builder --win nsis portable --x64 -c.npmRebuild=false --publish never",
+    "bundle:novnc": "node scripts/bundle-novnc.js",
+    "prebuild:win": "node scripts/bundle-novnc.js && node scripts/verify-bundle.js",
+    "verify:bundle": "node scripts/verify-bundle.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "@novnc/novnc": "^1.5.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.tt.desktop",
+    "productName": "T-T",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "app/**/*",
+      "electron/**/*",
+      "build/**/*",
+      "package.json",
+      "app/vendor/novnc/**/*",
+      "node_modules/@novnc/novnc/**/*",
+      "THIRD_PARTY_NOTICES.md",
+      "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
+    ],
+    "extraResources": [
+      {
+        "from": "app-packages",
+        "to": "app-packages"
+      },
+      {
+        "from": "resources/qemu",
+        "to": "qemu",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "tt-os-iso",
+        "to": "tt-os-iso",
+        "filter": [
+          "**/*",
+          "!work/**"
+        ]
+      },
+      {
+        "from": "app",
+        "to": "tt-os-src/app"
+      },
+      {
+        "from": "app-packages",
+        "to": "tt-os-src/app-packages"
+      },
+      {
+        "from": "electron",
+        "to": "tt-os-src/electron"
+      },
+      {
+        "from": "build",
+        "to": "tt-os-src/build"
+      },
+      {
+        "from": "package.json",
+        "to": "tt-os-src/package.json"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "tt-os-src/THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "scripts/bundle-novnc.js",
+        "to": "tt-os-src/scripts/bundle-novnc.js"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "T-T Setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "T-T",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "include": "build/installer.nsh"
+    },
+    "portable": {
+      "artifactName": "T-T Portable.${ext}"
+    },
+    "publish": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "sticky-notes",
+  "name": "핑크 포스트잇",
+  "icon": "📌",
+  "version": "1.1.0",
+  "author": "MY LITTLE OS Team",
+  "apiVersion": "3.0",
+  "permissions": [
+    "app-data"
+  ],
+  "category": "유틸리티",
+  "description": "귀여운 파스텔 핑크 메모 스티커 앱 (데이터 자동 저장)",
+  "entry": "index.html"
+}

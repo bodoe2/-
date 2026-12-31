@@ -1,0 +1,14 @@
+{
+  "id": "pomodoro-timer",
+  "name": "집중 타이머",
+  "icon": "⏰",
+  "version": "1.1.0",
+  "author": "MY LITTLE OS Team",
+  "apiVersion": "3.0",
+  "permissions": [
+    "audio"
+  ],
+  "category": "생산성",
+  "description": "25분 집중 & 5분 휴식 타이머",
+  "entry": "index.html"
+}
