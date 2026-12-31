@@ -1,0 +1,25 @@
+name: Build T-T Setup.exe (All-in-One Installer)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run automated QEMU + noVNC + Setup.exe build pipeline
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T-T-Setup-All-in-One
+          path: |
+            dist/T-T Setup.exe
+            dist/T-T Setup.exe.sha256
