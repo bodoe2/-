@@ -598,6 +598,7 @@ handleSafe('browser:open-tab', (_e, { tabId, url, bounds }) => browser.ensureTab
 handleSafe('browser:show-tab', (_e, { tabId, bounds }) => browser.showTab(String(tabId), bounds));
 handleSafe('browser:sync-bounds', (_e, { tabId, bounds }) => browser.syncBounds(String(tabId), bounds));
 handleSafe('browser:hide-all', () => browser.hideAll());
+handleSafe('browser:show-active', () => browser.showActive());
 handleSafe('browser:nav', (_e, { tabId, action }) => browser.nav(String(tabId), String(action)));
 handleSafe('browser:close-tab', (_e, tabId) => browser.closeTab(String(tabId)));
 
