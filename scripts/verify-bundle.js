@@ -52,10 +52,22 @@ const checks = [
     ok: () => fs.existsSync(path.join(root, 'electron', 'isoManager.js'))
   },
   {
-    name: 'Manual QEMU/ISO picker removed from UI (app/index.html)',
+    name: 'T-T OS ISO picker is connected through UI, preload, and main process',
     ok: () => {
       const html = fs.readFileSync(path.join(root, 'app', 'index.html'), 'utf8');
-      return !/\.pickIso\s*\(|\.pickQemu\s*\(/.test(html);
+      const preload = fs.readFileSync(path.join(root, 'electron', 'preload.js'), 'utf8');
+      const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
+      const handlerStart = main.indexOf("handleSafe('vm:pick-iso'");
+      const handlerEnd = main.indexOf("handleSafe('vm:pick-shared-folder'", handlerStart);
+      const pickerHandler = handlerStart >= 0
+        ? main.slice(handlerStart, handlerEnd > handlerStart ? handlerEnd : undefined)
+        : '';
+      const uiPicker = html.includes('T-T OS ISO 선택') && /pickIso\s*\(/.test(html);
+      const preloadApi = /pickIso:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('vm:pick-iso'\)/.test(preload);
+      const verifiedFallback = pickerHandler.includes('verifyIsoArtifact')
+        && pickerHandler.includes('showOpenDialog')
+        && pickerHandler.includes('defaultSelected');
+      return uiPicker && preloadApi && verifiedFallback && !/pickQemu\s*\(/.test(html);
     }
   },
   {
@@ -97,11 +109,17 @@ const checks = [
     }
   },
   {
-    name: 'Real disk-only boot verification gate (not size-only)',
+    name: 'Real disk-only boot verification gate (QMP status + VNC + persistent disk)',
     ok: () => {
-      const m = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
-      const v = fs.readFileSync(path.join(root, 'electron', 'vmManager.js'), 'utf8');
-      return m.includes('health.diskBootVerified') && v.includes('query-status') && v.includes('diskOnly');
+      const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
+      const vm = fs.readFileSync(path.join(root, 'electron', 'vmManager.js'), 'utf8');
+      const verifyHandler = main.includes("handleSafe('vm:verify-disk-boot'")
+        && main.includes('vm.start({ diskOnly: true })');
+      const qmpVerification = vm.includes("sendQmpCommand(activeCfg.qmpPort, 'query-status'")
+        && /st\.status\s*===\s*'running'/.test(vm)
+        && /diskBootVerified:\s*true/.test(vm)
+        && vm.includes('lastDiskBootVerifiedAt');
+      return verifyHandler && qmpVerification;
     }
   },
   {
