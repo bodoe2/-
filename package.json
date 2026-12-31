@@ -108,6 +108,8 @@
     "portable": {
       "artifactName": "T-T Portable.${ext}"
     },
-    "publish": null
+    "publish": null,
+    "asar": false,
+    "afterPack": "scripts/after-pack.js"
   }
 }
