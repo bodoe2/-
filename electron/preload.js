@@ -110,9 +110,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updateConfig: (partial) => ipcRenderer.invoke('vm:update-config', partial),
     getRecommendation: () => ipcRenderer.invoke('vm:get-recommendation'),
     getIsoStatus: () => ipcRenderer.invoke('vm:get-iso-status'),
-    downloadIsoOfficial: () => ipcRenderer.invoke('vm:download-iso-official'),
-    cancelIsoDownload: () => ipcRenderer.invoke('vm:cancel-iso-download'),
-    deleteIso: () => ipcRenderer.invoke('vm:delete-iso'),
+    pickIso: () => ipcRenderer.invoke('vm:pick-iso'),
+
+
     onIsoProgress: (cb) => ipcRenderer.on('vm:iso-progress', (_e, data) => cb(data)),
     pickSharedFolder: () => ipcRenderer.invoke('vm:pick-shared-folder'),
     createDisk: (opts) => ipcRenderer.invoke('vm:create-disk', opts),
@@ -130,7 +130,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getLogs: () => ipcRenderer.invoke('vm:get-logs'),
     bootNow: () => ipcRenderer.invoke('vm:boot-now'),
     reconnectDisplay: () => ipcRenderer.invoke('vm:reconnect-display'),
-    openIsoGuide: () => ipcRenderer.invoke('vm:open-iso-guide'),
+
     verifyDiskBoot: () => ipcRenderer.invoke('vm:verify-disk-boot'),
     markOsInstalled: () => ipcRenderer.invoke('vm:mark-os-installed'),
     onBootState: (cb) => ipcRenderer.on('vm:boot-state', (_e, data) => cb(data)),
