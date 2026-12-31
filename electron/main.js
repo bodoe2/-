@@ -718,6 +718,13 @@ function openOfficialIsoDownloaderWindow() {
 
 handleSafe('vm:get-iso-status', () => vm.probeEnvironment().then(env => env.iso));
 handleSafe('vm:pick-iso', async () => {
+  const { verifyIsoArtifact } = require('./osProvisioner');
+  const defaultIso = path.join(vm.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso');
+  const defaultCheck = verifyIsoArtifact(defaultIso, `${defaultIso}.sha256`, { checkHash: false });
+  if (defaultCheck.valid) {
+    const config = vm.updateConfig({ isoPath: defaultIso, osInstalled: false, installState: 'none' });
+    return { ok: true, isoPath: defaultIso, defaultSelected: true, config };
+  }
   const res = await dialog.showOpenDialog(mainWin, {
     title: 'T-T OS ISO 선택',
     properties: ['openFile'],
@@ -725,7 +732,6 @@ handleSafe('vm:pick-iso', async () => {
   });
   if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
   const selected = res.filePaths[0];
-  const { verifyIsoArtifact } = require('./osProvisioner');
   const check = verifyIsoArtifact(selected, '', { checkHash: false });
   if (!check.valid) return { ok: false, error: `선택한 ISO를 사용할 수 없습니다: ${check.reason}` };
   const config = vm.updateConfig({ isoPath: selected, osInstalled: false, installState: 'none' });
