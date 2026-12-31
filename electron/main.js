@@ -784,8 +784,10 @@ app.whenReady().then(() => {
     // Non-blocking first-run standalone T-T OS ISO auto-provisioning
     // Windows only: the same app also runs inside T-T OS, which must not build itself.
     if (osProv && process.platform === 'win32' && process.env.TT_SKIP_AUTO_OS_PROVISION !== '1') {
-      osProv.probe().then((report) => {
-        if (!report?.iso?.valid) {
+      osProv.probe().then(async (report) => {
+        // Also recognize an already-created T-T ISO in the previous vm/iso folder.
+        const existingVmIso = await vm.probeEnvironment();
+        if (!report?.iso?.valid && !existingVmIso?.iso?.valid) {
           runOsProvision().catch((err) => {
             osProv.log('ERROR', `Auto-provision failed: ${err?.message || err}`);
           });
