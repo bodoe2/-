@@ -1665,6 +1665,16 @@ function setActiveWin(w, tab) {
     w.classList.add('active');
     tab?.classList.add('pressed');
   }
+  // Electron WebContentsView is a native child view and always paints above the
+  // renderer DOM. Hide it while another T-T window is active, then restore it
+  // with its last known bounds when Internet is focused again.
+  if (window.electronAPI?.browser) {
+    if (w && !w.hidden && w.dataset.app === 'Internet') {
+      window.electronAPI.browser.showActive?.().catch(() => {});
+    } else {
+      window.electronAPI.browser.hideAll().catch(() => {});
+    }
+  }
 }
 
 const SINGLE_INSTANCE_APPS = new Set(['Internet', 'My Files', 'Control Panel', 'App Store', 'Media Player', 'Calculator', 'Windows Apps', 'Terminal']);
