@@ -3427,7 +3427,7 @@ const apps = {
         E('div', { className: 'tt-vm-kv' }, E('span', { textContent: 'QEMU 실행 엔진' }), E('strong', { textContent: env.qemuInstalled ? (env.qemuBundled ? '내장됨 (자동 실행)' : `자동 감지됨 (${env.qemuBin})`) : '내장 파일 누락 (재설치 필요)' })),
         E('div', { className: 'tt-vm-kv' }, E('span', { textContent: 'WHPX 가속' }), E('strong', { textContent: env.whpx?.supported ? '지원됨' : '미지원 (TCG 대체)' })),
         E('div', { className: 'tt-vm-kv' }, E('span', { textContent: '영구 디스크 (QCOW2)' }), E('strong', { textContent: env.disk?.diskExists ? `준비됨 (${env.disk.actualGb} / ${env.disk.virtualGb} GB)` : '미생성' })),
-        E('div', { className: 'tt-vm-kv' }, E('span', { textContent: 'Windows ISO' }), E('span', { textContent: cfg.osInstalled ? '설치 완료 (ISO 불필요)' : (env.iso?.valid ? `자동 준비됨 (${env.iso.activePath})` : '자동 준비 대기 (%LOCALAPPDATA%\\T-T\\vm\\iso)') })),
+        E('div', { className: 'tt-vm-kv' }, E('span', { textContent: 'T-T OS ISO' }), E('span', { textContent: env.iso?.valid ? `준비됨 (${env.iso.activePath})` : '자동 준비 대기 (%LOCALAPPDATA%\\T-T\\os\\iso)') })),
         E('div', { className: 'tt-vm-kv' }, E('span', { textContent: '본컴 격리 상태' }), E('strong', { textContent: (!cfg.sharedFolderEnabled && !cfg.clipboardSharing) ? '완전 분리 (기본)' : '사용자 승인 항목 있음' }))
       );
 
