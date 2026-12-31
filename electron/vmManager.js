@@ -3,7 +3,7 @@ const path = require('path');
 const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { ensureVmDirs, getHostSpecs, recommendVmResources, loadVmConfig, saveVmConfig } = require('./vmConfig');
-const { IsoManager, findExistingValidIso, validateIsoFile } = require('./isoManager');
+const { verifyIsoArtifact } = require('./osProvisioner');
 
 // Real Windows 11 clean install uses ~12-20 GB; 100 MB is completely insufficient.
 const MIN_WIN11_INSTALLED_BYTES = 6 * 1024 * 1024 * 1024;
@@ -169,9 +169,9 @@ function buildQemuArgs(config, { accelAvailable = 'tcg', isoPath = '' } = {}) {
     ? (accelAvailable === 'whpx' ? 'whpx' : 'tcg')
     : (config.accel === 'whpx' && accelAvailable === 'whpx' ? 'whpx' : 'tcg');
 
-  const activeIso = config.osInstalled ? '' : (isoPath || config.isoPath);
+  const activeIso = isoPath === '' ? '' : (isoPath || config.isoPath);
   const args = [
-    '-name', 'T-T Virtual Windows',
+    '-name', 'T-T OS',
     '-machine', 'q35',
     '-m', String(config.memoryMb),
     '-smp', String(config.cpuCores),
@@ -316,11 +316,8 @@ class VmManager {
     this.dirs = ensureVmDirs(ttRootDir);
     this.onStatus = typeof onStatus === 'function' ? onStatus : () => {};
     this.onIsoProgress = typeof opts.onIsoProgress === 'function' ? opts.onIsoProgress : () => {};
-    this.isoManager = new IsoManager(this.dirs.iso, {
-      preferredName: 'Windows11.iso',
-      onProgress: (p) => this.onIsoProgress(p),
-      log: (lvl, msg) => this.log(lvl, msg)
-    });
+    this.ttIsoPath = path.join(this.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso');
+    this.ttIsoShaPath = `${this.ttIsoPath}.sha256`;
     this.proc = null;
     this.state = 'stopped'; // stopped | starting | running | stopping | error
     this.lastError = '';
@@ -542,10 +539,20 @@ class VmManager {
     const { qemuBin, qemuImgBin, bundle, isBundled } = await this.resolveBinaries(cfg);
     const whpx = await this.checkWhpxSupport(qemuBin);
     const disk = this.getDiskUsage(cfg);
-    const iso = this.isoManager.getStatus();
-    // Auto-sync valid ISO path when Windows is not yet installed
-    if (!cfg.osInstalled && iso.valid && iso.activePath && cfg.isoPath !== iso.activePath) {
-      this.updateConfig({ isoPath: iso.activePath });
+    const isoCheck = verifyIsoArtifact(this.ttIsoPath, this.ttIsoShaPath, { checkHash: false });
+    const selectedPath = cfg.isoPath && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
+    const selectedCheck = selectedPath === this.ttIsoPath
+      ? isoCheck
+      : verifyIsoArtifact(selectedPath, '', { checkHash: false });
+    const iso = {
+      isoDir: path.dirname(this.ttIsoPath), targetPath: this.ttIsoPath,
+      exists: Boolean(selectedCheck.valid), valid: Boolean(selectedCheck.valid),
+      activePath: selectedCheck.valid ? selectedPath : '',
+      status: selectedCheck.valid ? 'ready' : 'missing',
+      reason: selectedCheck.reason || '', sizeBytes: selectedCheck.sizeBytes || 0
+    };
+    if (isoCheck.valid && (!cfg.isoPath || !fs.existsSync(cfg.isoPath))) {
+      this.updateConfig({ isoPath: this.ttIsoPath, osInstalled: false, installState: 'none' });
     }
     return {
       host,
@@ -605,23 +612,17 @@ class VmManager {
       this.emitStatus();
       return { ok: false, error: this.lastError };
     }
-    // Auto-attach validated ISO from %LOCALAPPDATA%\T-T\vm\iso if OS is not installed yet
-    if (!diskOnly && !cfg.osInstalled && !cfg.isoPath) {
-      const foundIso = findExistingValidIso(this.dirs.iso, 'Windows11.iso');
-      if (foundIso.found) {
-        this.updateConfig({ isoPath: foundIso.path, installState: 'installing' });
-      }
-    } else if (!diskOnly && !cfg.osInstalled && cfg.isoPath) {
-      const v = validateIsoFile(cfg.isoPath);
-      if (!v.valid) {
+    // T-T boots from its verified Linux live ISO, never a Windows installer.
+    if (!diskOnly) {
+      const chosenIso = cfg.isoPath && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
+      const check = verifyIsoArtifact(chosenIso, chosenIso === this.ttIsoPath ? this.ttIsoShaPath : '', { checkHash: false });
+      if (!check.valid) {
         this.state = 'error';
-        this.lastError = `ISO 파일이 유효하지 않습니다: ${v.reason}`;
+        this.lastError = `T-T OS ISO를 찾을 수 없거나 검증에 실패했습니다: ${check.reason || 'ISO 파일을 선택해 주세요.'}`;
         this.emitStatus();
-        return { ok: false, error: this.lastError };
+        return { ok: false, needsIso: true, error: this.lastError };
       }
-      if (cfg.installState !== 'installing') {
-        this.updateConfig({ installState: 'installing' });
-      }
+      this.updateConfig({ isoPath: chosenIso, osInstalled: false, installState: 'none' });
     }
     if (!fs.existsSync(cfg.diskPath)) {
       this.state = 'error';
@@ -634,7 +635,7 @@ class VmManager {
     const whpx = await this.checkWhpxSupport(qemuBin);
     const { args, effectiveAccel } = buildQemuArgs(activeCfg, {
       accelAvailable: whpx.supported ? 'whpx' : 'tcg',
-      isoPath: (diskOnly || activeCfg.osInstalled) ? '' : activeCfg.isoPath
+      isoPath: diskOnly ? '' : activeCfg.isoPath
     });
 
     this.state = 'starting';
