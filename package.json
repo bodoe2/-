@@ -25,7 +25,8 @@
     "productName": "T-T",
     "npmRebuild": false,
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "app": "."
     },
     "files": [
       "app/**/*",
