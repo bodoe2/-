@@ -3410,11 +3410,11 @@ const apps = {
               setTimeout(refreshAll, 500);
             });
           }, { disabled: !running }),
-          B('공식 Windows 11 ISO 자동 받기', async () => {
-            if (!hasVm) return toast('Windows Electron 앱에서 자동 다운로드할 수 있습니다.');
-            const res = await window.electronAPI.vm.downloadIsoOfficial();
-            if (res?.ok) toast('Microsoft 공식 페이지가 열렸습니다. 다운로드 버튼을 누르면 자동 저장됩니다.');
-            else toast(res?.error || 'ISO 다운로드 창을 열 수 없습니다.');
+          B('T-T OS ISO 선택', async () => {
+            if (!hasVm) return toast('Windows용 T-T 앱에서 ISO를 선택할 수 있습니다.');
+            const res = await window.electronAPI.vm.pickIso();
+            if (res?.ok) { toast('T-T OS ISO 경로를 저장했습니다.'); refreshAll(); }
+            else if (!res?.canceled) toast(res?.error || 'ISO 선택 실패');
           }),
           ...(cfg.osInstalled && env.iso?.exists ? [B('설치 ISO 정리 (용량 확보)', () => {
             showTTConfirm('Windows 설치가 완료되어 ISO 파일이 더 이상 필요하지 않습니다. %LOCALAPPDATA%\\T-T\\vm\\iso 폴더의 설치 ISO를 삭제해 저장 공간을 확보할까요?', async () => {
@@ -3444,7 +3444,7 @@ const apps = {
 
       const guide = E('div', { className: 'tt-vm-card' },
         E('strong', { textContent: '처음 실행 안내 (합법적 구성 요소 준비)' }),
-        E('div', { style: 'font-size:11px;line-height:1.5;color:#6e3752', textContent: '1) QEMU 실행 엔진은 T-T 내부에 자동 포함되어 별도 설치나 경로 지정이 필요 없습니다.\n2) Windows 기능 켜기/끄기에서 "Windows 하이퍼바이저 플랫폼(WHPX)"을 켜면 더 빨라집니다.\n3) 영구 디스크(QCOW2)와 ISO 폴더(%LOCALAPPDATA%\\T-T\\vm)는 자동 생성 및 유지됩니다.\n4) 최초 1회 [공식 Windows 11 ISO 자동 받기]로 Microsoft 공식 이미지를 받아 설치하세요.\n5) 설치 완료 후에는 ISO 없이 저장된 Windows가 자동으로 부팅됩니다.' })
+        E('div', { style: 'font-size:11px;line-height:1.5;color:#6e3752', textContent: '1) QEMU 실행 엔진은 T-T 내부에 자동 포함되어 별도 설치가 필요 없습니다.\n2) Windows 하이퍼바이저 플랫폼(WHPX)을 켜면 가상 OS가 더 빨라집니다.\n3) T-T OS ISO는 %LOCALAPPDATA%\\T-T\\os\\iso\\T-T-OS-x64.iso에 자동 준비됩니다.\n4) ISO가 자동 준비되지 않았다면 [T-T OS ISO 선택]에서 기존 이미지를 지정하세요.\n5) T-T Linux OS를 라이브 부팅하며 Windows ISO는 필요하지 않습니다.' })
       );
 
       bodyEl.append(controls, diag, guide);
@@ -6419,7 +6419,7 @@ class OptimizedRfbClient {
   if (btnPower) btnPower.onclick = async () => {
     intentionalClose = true;
     clearTimeout(reconnectTimer);
-    showBootOverlay({ title: 'T-T 안전 종료 중', sub: '가상 Windows 데이터를 영구 디스크에 저장하고 있습니다…', pct: 85 });
+    showBootOverlay({ title: 'T-T 안전 종료 중', sub: 'T-T OS 데이터를 영구 디스크에 저장하고 있습니다…', pct: 85 });
     const res = await window.electronAPI?.vm?.stopGraceful?.();
     if (res?.ok) {
       rfb?.close();
@@ -6599,21 +6599,20 @@ class OptimizedRfbClient {
       }, { style: 'background:#ffd9e8;font-weight:bold' }));
     }
     if (window.electronAPI?.vm?.downloadIsoOfficial) {
-      btns.push(B('공식 Windows 11 ISO 자동 받기', async () => {
-        const res = await window.electronAPI.vm.downloadIsoOfficial();
-        if (res?.ok) toast('Microsoft 공식 페이지에서 다운로드를 누르면 %LOCALAPPDATA%\\T-T\\vm\\iso에 자동 저장됩니다.');
+      btns.push(B('T-T OS ISO 선택', async () => {
+        const res = await window.electronAPI.vm.pickIso();
+        if (res?.ok) { toast('T-T OS ISO 경로를 저장했습니다.'); retryBoot(); }
+        else if (!res?.canceled) toast(res?.error || 'ISO 선택 실패');
       }, { style: 'background:#ffd9e8;font-weight:bold' }));
     }
-    if (window.electronAPI?.vm?.openIsoGuide) {
-      btns.push(B('Windows 공식 ISO 안내', () => window.electronAPI.vm.openIsoGuide()));
-    }
+    
     btns.push(B('화면 재연결 / 다시 부팅', retryBoot));
     btns.push(B('복구/설정 열기', () => { hideBootOverlay(); open('Virtual PC'); }));
     btns.push(B('T-T 화면 계속 보기', hideBootOverlay));
 
     showBootOverlay({
       title: 'T-T 가상 OS 준비 / 복구',
-      sub: `${msg}\n\n※ 실제 Windows 게스트 화면이 정상 부팅되면 이 화면이 자동으로 닫히고 T-T 내부에 Windows 화면이 표시됩니다.`,
+      sub: `${msg}\n\n※ T-T Linux 화면이 정상 부팅되면 이 화면이 자동으로 닫힙니다.`,
       pct: 15,
       actions: btns
     });
@@ -6638,29 +6637,16 @@ class OptimizedRfbClient {
         else { updatePill('running', '● VM 실행 중'); hideBootOverlay(); }
       } else if (data.phase === 'needs-iso') {
         const btns = [
-          B('공식 Windows 11 ISO 자동 받기', async () => {
-            const res = await window.electronAPI?.vm?.downloadIsoOfficial?.();
-            if (res?.ok) {
-              showBootOverlay({
-                title: '♡ 공식 Windows 11 ISO 자동 준비 중',
-                sub: '열린 Microsoft 공식 페이지에서 에디션·언어를 확인하고 다운로드 버튼을 눌러 주세요.\nT-T가 %LOCALAPPDATA%\\T-T\\vm\\iso 폴더에 자동으로 저장하고 무결성 검사 후 설치를 시작합니다.',
-                pct: 45,
-                actions: [B('다운로드 취소', () => window.electronAPI?.vm?.cancelIsoDownload?.())]
-              });
-            } else {
-              toast(res?.error || '공식 ISO 다운로드 창을 열 수 없습니다.');
-            }
-          }, { style: 'background:#ffd9e8;font-weight:bold' }),
-          B('이미 설치됨 (확인 후 부팅)', async () => {
-            const res = await window.electronAPI?.vm?.markOsInstalled?.();
+          B('T-T OS ISO 선택', async () => {
+            const res = await window.electronAPI?.vm?.pickIso?.();
             if (res?.ok) retryBoot();
-            else toast(res?.error || '아직 Windows 설치가 완료되지 않았습니다.');
-          }),
+            else if (!res?.canceled) toast(res?.error || 'T-T OS ISO 선택에 실패했습니다.');
+          }, { style: 'background:#ffd9e8;font-weight:bold' }),
           B('T-T 화면 계속 보기', hideBootOverlay)
         ];
         showBootOverlay({
-          title: '♡ T-T 가상 Windows 최초 준비',
-          sub: '가상 컴퓨터(내장 QEMU)와 영구 저장 공간(64GB)이 자동 준비되었습니다.\n최초 1회만 Microsoft 공식 Windows 11 ISO를 자동으로 받아 설치하세요.\n(폴더 찾기·경로 입력 없음 · 설치 완료 후 자동 부팅)',
+          title: '♡ T-T OS ISO 확인 필요',
+          sub: 'T-T Linux OS 이미지가 자동 준비되지 않았습니다. 기존 T-T-OS-x64.iso 파일을 선택해 주세요. Windows ISO는 필요하지 않습니다.',
           pct: 45,
           actions: btns
         });
