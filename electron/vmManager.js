@@ -540,7 +540,8 @@ class VmManager {
     const whpx = await this.checkWhpxSupport(qemuBin);
     const disk = this.getDiskUsage(cfg);
     const isoCheck = verifyIsoArtifact(this.ttIsoPath, this.ttIsoShaPath, { checkHash: false });
-    const selectedPath = cfg.isoPath && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
+    const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
+    const selectedPath = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
     const selectedCheck = selectedPath === this.ttIsoPath
       ? isoCheck
       : verifyIsoArtifact(selectedPath, '', { checkHash: false });
@@ -551,7 +552,7 @@ class VmManager {
       status: selectedCheck.valid ? 'ready' : 'missing',
       reason: selectedCheck.reason || '', sizeBytes: selectedCheck.sizeBytes || 0
     };
-    if (isoCheck.valid && (!cfg.isoPath || !fs.existsSync(cfg.isoPath))) {
+    if (isoCheck.valid && (!cfg.isoPath || legacyWindowsIso || !fs.existsSync(cfg.isoPath))) {
       this.updateConfig({ isoPath: this.ttIsoPath, osInstalled: false, installState: 'none' });
     }
     return {
@@ -614,7 +615,8 @@ class VmManager {
     }
     // T-T boots from its verified Linux live ISO, never a Windows installer.
     if (!diskOnly) {
-      const chosenIso = cfg.isoPath && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
+      const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
+      const chosenIso = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
       const check = verifyIsoArtifact(chosenIso, chosenIso === this.ttIsoPath ? this.ttIsoShaPath : '', { checkHash: false });
       if (!check.valid) {
         this.state = 'error';
