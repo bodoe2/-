@@ -612,110 +612,6 @@ handleSafe('vm:update-config', (_e, partial) => {
   return cfg;
 });
 handleSafe('vm:get-recommendation', () => vm.getRecommendation());
-let isoDownloadWin = null;
-let activeIsoDownloadItem = null;
-
-function openOfficialIsoDownloaderWindow() {
-  if (!vm) return { ok: false, error: 'VM 관리자가 초기화되지 않았습니다.' };
-  const isoDir = vm.dirs.iso;
-  const targetPath = path.join(isoDir, 'Windows11.iso');
-  const partPath = `${targetPath}.part`;
-  fs.mkdirSync(isoDir, { recursive: true });
-
-  if (isoDownloadWin && !isoDownloadWin.isDestroyed()) {
-    isoDownloadWin.focus();
-    return { ok: true, alreadyOpen: true, targetPath };
-  }
-
-  isoDownloadWin = new BrowserWindow({
-    width: 960,
-    height: 700,
-    parent: mainWin || undefined,
-    title: 'Microsoft 공식 Windows 11 ISO 자동 저장',
-    autoHideMenuBar: true,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  });
-
-  const ses = isoDownloadWin.webContents.session;
-  const onWillDownload = (_evt, item) => {
-    const fileName = String(item.getFilename() || '').toLowerCase();
-    if (!fileName.endsWith('.iso')) return;
-    activeIsoDownloadItem = item;
-    // Automatically save to %LOCALAPPDATA%\T-T\vm\iso\Windows11.iso.part (NO file save dialog!)
-    item.setSavePath(partPath);
-    mainWin?.webContents.send('vm:iso-progress', {
-      state: 'downloading', progress: 0, receivedBytes: 0, totalBytes: item.getTotalBytes(),
-      message: 'Microsoft 공식 서버에서 Windows 11 ISO를 자동 저장 중…'
-    });
-    item.on('updated', (_e, state) => {
-      if (state === 'progressing') {
-        const total = item.getTotalBytes();
-        const recv = item.getReceivedBytes();
-        const pct = total > 0 ? Math.min(99, Math.round((recv / total) * 100)) : 0;
-        mainWin?.webContents.send('vm:iso-progress', {
-          state: 'downloading', progress: pct, receivedBytes: recv, totalBytes: total, targetPath,
-          message: `Windows 11 ISO 자동 다운로드 중… ${pct}%`
-        });
-      }
-    });
-    item.once('done', (_e, state) => {
-      activeIsoDownloadItem = null;
-      if (state === 'completed') {
-        mainWin?.webContents.send('vm:iso-progress', {
-          state: 'verifying', progress: 99, targetPath,
-          message: '다운로드된 ISO 파일의 부팅 헤더 및 무결성을 검사하는 중…'
-        });
-        const check = validateIsoFile(partPath);
-        if (!check.valid) {
-          try { fs.unlinkSync(partPath); } catch {}
-          mainWin?.webContents.send('vm:iso-progress', {
-            state: 'error', progress: 0, lastError: check.reason || 'ISO 무결성 검사 실패',
-            message: check.reason || 'ISO 무결성 검사 실패'
-          });
-          return;
-        }
-        try {
-          if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
-          fs.renameSync(partPath, targetPath);
-        } catch (renErr) {
-          mainWin?.webContents.send('vm:iso-progress', {
-            state: 'error', progress: 0, lastError: renErr.message,
-            message: `ISO 저장 오류: ${renErr.message}`
-          });
-          return;
-        }
-        vm.updateConfig({ isoPath: targetPath, installState: 'installing' });
-        mainWin?.webContents.send('vm:iso-progress', {
-          state: 'ready', progress: 100, targetPath, isoPath: targetPath,
-          message: 'Windows 11 ISO 자동 준비 완료! 가상 컴퓨터 설치를 시작합니다.'
-        });
-        if (isoDownloadWin && !isoDownloadWin.isDestroyed()) {
-          isoDownloadWin.close();
-        }
-      } else {
-        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch {}
-        mainWin?.webContents.send('vm:iso-progress', {
-          state: 'error', progress: 0,
-          lastError: `다운로드가 완료되지 않았습니다 (${state}). 다시 시도해 주세요.`,
-          message: `다운로드 중단 (${state})`
-        });
-      }
-    });
-  };
-
-  ses.on('will-download', onWillDownload);
-  isoDownloadWin.on('closed', () => {
-    try { ses.removeListener('will-download', onWillDownload); } catch {}
-    isoDownloadWin = null;
-  });
-  isoDownloadWin.loadURL(OFFICIAL_MS_DOWNLOAD_PAGE);
-  return { ok: true, targetPath, officialDownloadPage: OFFICIAL_MS_DOWNLOAD_PAGE };
-}
-
 handleSafe('vm:get-iso-status', () => vm.probeEnvironment().then(env => env.iso));
 handleSafe('vm:pick-iso', async () => {
   const { verifyIsoArtifact } = require('./osProvisioner');
@@ -806,7 +702,7 @@ handleSafe('vm:backup-disk', (_e, label) => vm.backupDisk(label));
 handleSafe('vm:list-backups', () => vm.listBackups());
 handleSafe('vm:restore-backup', (_e, fileName) => vm.restoreBackup(fileName));
 handleSafe('vm:get-logs', () => vm.readRecentLogs());
-handleSafe('vm:open-iso-guide', () => shell.openExternal(OFFICIAL_MS_DOWNLOAD_PAGE));
+
 handleSafe('vm:mark-os-installed', async () => {
   const health = await vm.checkDiskHealth();
   if (!health.exists || health.corrupted) {
