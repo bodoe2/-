@@ -12,7 +12,7 @@ const winBridge = require('./windowsBridge');
 const explorerFs = require('./explorerFs');
 const { VmManager } = require('./vmManager');
 const { getLocalVmRootDir } = require('./vmConfig');
-const { OFFICIAL_MS_DOWNLOAD_PAGE, validateIsoFile } = require('./isoManager');
+
 const { OsProvisioner } = require('./osProvisioner');
 const { VmDisplayBridge } = require('./vmDisplayBridge');
 
@@ -703,36 +703,6 @@ handleSafe('vm:list-backups', () => vm.listBackups());
 handleSafe('vm:restore-backup', (_e, fileName) => vm.restoreBackup(fileName));
 handleSafe('vm:get-logs', () => vm.readRecentLogs());
 
-handleSafe('vm:mark-os-installed', async () => {
-  const health = await vm.checkDiskHealth();
-  if (!health.exists || health.corrupted) {
-    return { ok: false, error: health.error || '가상 디스크를 확인할 수 없습니다.', health };
-  }
-  if (!health.meetsMinSize) {
-    return {
-      ok: false,
-      error: `가상 디스크에 아직 Windows 설치 데이터가 충분하지 않습니다 (${health.actualGb} GB / 최소 ${health.minInstalledGb} GB 필요). Windows 설치를 완료한 뒤 다시 눌러 주세요.`,
-      health
-    };
-  }
-  // Never mark osInstalled=true based on disk size alone!
-  // Require actual disk-only boot verification (QMP status=running + VNC connected without ISO).
-  if (!health.diskBootVerified) {
-    return {
-      ok: false,
-      needsBootVerify: true,
-      error: '디스크 용량만으로는 설치 완료를 확정할 수 없습니다. 먼저 ISO 없이 가상 디스크(QCOW2)로 실제 부팅 성공 여부를 확인해 주세요.',
-      health
-    };
-  }
-  const cfg = vm.updateConfig({
-    osInstalled: true,
-    installState: 'installed',
-    installedAt: new Date().toISOString(),
-    isoPath: ''
-  });
-  return { ok: true, config: cfg, health };
-});
 
 
 // Standalone T-T OS ISO first-run provisioning IPC
