@@ -212,7 +212,7 @@ sleep 1
 exec /usr/local/bin/tt-os-launch.sh
 OPENBOX_AUTOSTART
 chmod 755 "$ROOTFS/home/tt/.xinitrc" "$ROOTFS/home/tt/.config/openbox/autostart"
-chown -R tt:tt "$ROOTFS/home/tt"
+chroot "$ROOTFS" chown -R tt:tt /home/tt
 
 rm -f "$ROOTFS/usr/sbin/policy-rc.d"
 : > "$ROOTFS/etc/machine-id"
