@@ -1,52 +1,186 @@
+# T-T Windows installer-only build pipeline.
+# This script packages T-T Setup.exe. It DOES NOT build the Ubuntu ISO.
+# The ISO build workflow remains available manually when a new ISO is needed.
+
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
 $root = Split-Path -Parent $PSScriptRoot
-Set-Location $root
-$currentStep = 'init'
+Set-Location -LiteralPath $root
 
-function Refresh-ProcessPath {
-  $m = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
-  $u = [System.Environment]::GetEnvironmentVariable('Path', 'User')
-  $env:Path = "$m;$u"
+$currentStep = '[1/7] Check Node.js environment'
+Write-Host "--- $currentStep ---"
+
+$nodeCommand = Get-Command node -ErrorAction SilentlyContinue
+if ($null -eq $nodeCommand) {
+    throw 'Node.js is not available. The GitHub Actions workflow must use actions/setup-node first.'
 }
-try {
-  $currentStep = '[1/7] Check Node.js environment'
-  Write-Host "--- $currentStep ---"
-  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    if (Test-Path 'C:\Program Files\nodejs\node.exe') {
-      $env:Path = "C:\Program Files\nodejs;$env:Path"
-    } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
-      Write-Host 'Node.js not found. Attempting LTS install via winget...'
-      winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements --silent
-      Refresh-ProcessPath
-      if (-not (Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path 'C:\Program Files\nodejs\node.exe')) {
-        $env:Path = "C:\Program Files\nodejs;$env:Path"
-      }
-    }
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-      throw 'Node.js 22/24 LTS is required. Install it from https://nodejs.org and run this again.'
-    }
-  }
-  Write-Host ("Node.js: " + (node -v))
+Write-Host ("Node.js: " + (& node --version))
 
-  $currentStep = '[2/7] Install project dependencies and verify better-sqlite3 N-API binary'
-  Write-Host "--- $currentStep ---"
-  npm install --ignore-scripts
-  if ($LASTEXITCODE -ne 0) { throw "npm install failed (exit code: $LASTEXITCODE)" }
+$currentStep = '[2/7] Install project dependencies and verify native binaries'
+Write-Host "--- $currentStep ---"
+& npm install --no-audit --no-fund --ignore-scripts
+if ($LASTEXITCODE -ne 0) {
+    throw "npm install failed with exit code $LASTEXITCODE"
+}
 
-  # Verify better-sqlite3 v13 N-API prebuilt Windows x64 binary is present (no node-gyp required).
-  $sqlitePrebuild = Join-Path $root 'node_modules\better-sqlite3\prebuilds\win32-x64.node'
-  if (-not (Test-Path $sqlitePrebuild)) {
+$sqlitePrebuild = Join-Path $root 'node_modules\better-sqlite3\prebuilds\win32-x64.node'
+if (-not (Test-Path -LiteralPath $sqlitePrebuild -PathType Leaf)) {
     throw "better-sqlite3 Windows x64 N-API binary is missing: $sqlitePrebuild"
-  }
-  Write-Host '[OK] better-sqlite3 prebuilds/win32-x64.node found'
+}
+Write-Host '[OK] better-sqlite3 Windows x64 prebuilt binary found.'
 
-  # Ensure Electron runtime binary is present when --ignore-scripts skipped electron postinstall.
-  $electronDist = Join-Path $root 'node_modules\electron\dist\electron.exe'
-  if (-not (Test-Path $electronDist)) {
-    Write-Host 'Downloading Electron runtime binary...'
-    node "$root\node_modules\electron\install.js"
-    if ($LASTEXITCODE -ne 0) { throw "Electron binary install failed (exit code: $LASTEXITCODE)" }
-  }
+$electronExe = Join-Path $root 'node_modules\electron\dist\electron.exe'
+if (-not (Test-Path -LiteralPath $electronExe -PathType Leaf)) {
+    Write-Host '[INFO] Downloading Electron runtime binary...'
+    & node (Join-Path $root 'node_modules\electron\install.js')
+    if ($LASTEXITCODE -ne 0) {
+        throw "Electron runtime download failed with exit code $LASTEXITCODE"
+    }
+}
+if (-not (Test-Path -LiteralPath $electronExe -PathType Leaf)) {
+    throw 'Electron runtime binary is still missing after installation.'
+}
 
-  $currentStep = '[3/7] Auto-prepare pinned QEMU Windows binary (v11.2.0) and GPLv2 license'
-  Write-Host "--- $currentStep ---"
+$currentStep = '[3/7] Prepare and verify bundled QEMU'
+Write-Host "--- $currentStep ---"
+$qemuPrep = Join-Path $root 'scripts\prepare-qemu.ps1'
+if (-not (Test-Path -LiteralPath $qemuPrep -PathType Leaf)) {
+    throw "QEMU preparation script is missing: $qemuPrep"
+}
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $qemuPrep
+if ($LASTEXITCODE -ne 0) {
+    throw "QEMU preparation failed with exit code $LASTEXITCODE"
+}
+
+& node --test (Join-Path $root 'tests\os-provision.test.js')
+if ($LASTEXITCODE -ne 0) {
+    throw "OS provisioning tests failed with exit code $LASTEXITCODE"
+}
+
+# The packaged app may build an ISO on first launch, so keep its builder script LF-only.
+$isoBuilder = Join-Path $root 'tt-os-iso\build-tt-iso.sh'
+if (-not (Test-Path -LiteralPath $isoBuilder -PathType Leaf)) {
+    throw "The runtime ISO builder script is missing: $isoBuilder"
+}
+$isoBuilderText = [System.IO.File]::ReadAllText($isoBuilder)
+if ($isoBuilderText.Contains("`r")) {
+    throw 'tt-os-iso/build-tt-iso.sh must use LF line endings. The ISO will not be built during this installer build.'
+}
+Write-Host '[OK] Runtime ISO builder exists and uses LF line endings. No ISO build will be run now.'
+
+$currentStep = '[4/7] Bundle noVNC for offline use'
+Write-Host "--- $currentStep ---"
+& npm run bundle:novnc
+if ($LASTEXITCODE -ne 0) {
+    throw "noVNC bundling failed with exit code $LASTEXITCODE"
+}
+
+$currentStep = '[5/7] Verify all required installer components'
+Write-Host "--- $currentStep ---"
+& node (Join-Path $root 'scripts\verify-bundle.js') --strict
+if ($LASTEXITCODE -ne 0) {
+    throw "Strict bundle verification failed with exit code $LASTEXITCODE"
+}
+
+$currentStep = '[6/7] Build T-T Setup.exe only (NSIS)'
+Write-Host "--- $currentStep ---"
+$distDir = Join-Path $root 'dist'
+$setupExe = Join-Path $distDir 'T-T Setup.exe'
+$shaFile = "$setupExe.sha256"
+$unpackedDir = Join-Path $distDir 'win-unpacked'
+
+if (Test-Path -LiteralPath $setupExe) {
+    Remove-Item -LiteralPath $setupExe -Force
+}
+if (Test-Path -LiteralPath $shaFile) {
+    Remove-Item -LiteralPath $shaFile -Force
+}
+if (Test-Path -LiteralPath $unpackedDir) {
+    Remove-Item -LiteralPath $unpackedDir -Recurse -Force
+}
+
+# npmRebuild=false is configured in package.json. Do not pass -c.npmRebuild=false:
+# electron-builder interprets that syntax as a config-file path.
+& npx --no-install electron-builder --win nsis --x64 --publish never
+if ($LASTEXITCODE -ne 0) {
+    throw "electron-builder failed with exit code $LASTEXITCODE"
+}
+
+$currentStep = '[7/7] Verify final T-T Setup.exe package and SHA-256'
+Write-Host "--- $currentStep ---"
+if (-not (Test-Path -LiteralPath $setupExe -PathType Leaf)) {
+    throw "T-T Setup.exe was not created: $setupExe"
+}
+
+$setupInfo = Get-Item -LiteralPath $setupExe
+if ($setupInfo.Length -lt 10MB) {
+    throw "T-T Setup.exe is unexpectedly small: $($setupInfo.Length) bytes"
+}
+
+$packedResources = Join-Path $unpackedDir 'resources'
+$packedQemuDir = Join-Path $packedResources 'qemu'
+$packedQemu = Join-Path $packedQemuDir 'qemu-system-x86_64.exe'
+$packedQemuImg = Join-Path $packedQemuDir 'qemu-img.exe'
+$packedAsar = Join-Path $packedResources 'app.asar'
+$packedIsoBuilder = Join-Path $packedResources 'tt-os-iso\build-tt-iso.sh'
+
+if (-not (Test-Path -LiteralPath $packedQemu -PathType Leaf)) {
+    throw "Bundled QEMU executable is missing: $packedQemu"
+}
+if (-not (Test-Path -LiteralPath $packedQemuImg -PathType Leaf)) {
+    throw "Bundled qemu-img executable is missing: $packedQemuImg"
+}
+if (-not (Test-Path -LiteralPath $packedAsar -PathType Leaf)) {
+    throw "Electron app.asar is missing: $packedAsar"
+}
+if (-not (Test-Path -LiteralPath $packedIsoBuilder -PathType Leaf)) {
+    throw "Runtime ISO builder was not packaged: $packedIsoBuilder"
+}
+
+$qemuDlls = @(Get-ChildItem -LiteralPath $packedQemuDir -Filter '*.dll' -File)
+if ($qemuDlls.Count -eq 0) {
+    throw 'Bundled QEMU runtime DLLs are missing.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $packedQemuDir 'share') -PathType Container)) {
+    throw 'Bundled QEMU share directory is missing.'
+}
+
+& $packedQemu --version | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw 'Packaged qemu-system-x86_64.exe failed its execution test.'
+}
+& $packedQemuImg --version | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw 'Packaged qemu-img.exe failed its execution test.'
+}
+Write-Host "[OK] Packaged QEMU run tests passed; DLL count: $($qemuDlls.Count)."
+
+$asarListing = & npx --no-install asar list $packedAsar 2>$null
+if ($LASTEXITCODE -eq 0 -and $asarListing) {
+    $asarText = ($asarListing -join "`n").Replace('\', '/')
+    if ($asarText -notmatch 'app/vendor/novnc/core/rfb\.js') {
+        throw 'app.asar is missing app/vendor/novnc/core/rfb.js.'
+    }
+    if ($asarText -notmatch 'app/vendor/novnc/loader\.js') {
+        throw 'app.asar is missing app/vendor/novnc/loader.js.'
+    }
+    if ($asarText -notmatch 'better-sqlite3/prebuilds/win32-x64\.node') {
+        throw 'app.asar is missing better-sqlite3 win32-x64.node.'
+    }
+    Write-Host '[OK] app.asar contains noVNC and better-sqlite3 native binary.'
+} else {
+    throw 'Unable to inspect app.asar contents with the installed asar CLI.'
+}
+
+$sha256 = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+"$sha256  T-T Setup.exe" | Set-Content -LiteralPath $shaFile -Encoding Ascii
+
+Write-Host '======================================================'
+Write-Host "SUCCESS: $setupExe"
+Write-Host "Size: $($setupInfo.Length) bytes"
+Write-Host "SHA256: $sha256"
+Write-Host "Checksum: $shaFile"
+Write-Host 'Build target: Windows NSIS installer only'
+Write-Host 'ISO build: skipped (existing ISO build is not rerun by this workflow)'
+Write-Host '======================================================'
