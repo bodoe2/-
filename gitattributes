@@ -1,0 +1,4 @@
+# WSL에서 실행되는 파일은 Windows 체크아웃에서도 LF 유지
+*.sh text eol=lf
+*.bash text eol=lf
+tt-os-iso/overlay/** text eol=lf
