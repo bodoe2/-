@@ -132,7 +132,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     reconnectDisplay: () => ipcRenderer.invoke('vm:reconnect-display'),
 
     verifyDiskBoot: () => ipcRenderer.invoke('vm:verify-disk-boot'),
-    markOsInstalled: () => ipcRenderer.invoke('vm:mark-os-installed'),
+
     onBootState: (cb) => ipcRenderer.on('vm:boot-state', (_e, data) => cb(data)),
     onDisplayStatus: (cb) => ipcRenderer.on('vm:display-status', (_e, data) => cb(data)),
     onStatus: (cb) => ipcRenderer.on('vm:status', (_e, data) => cb(data))
