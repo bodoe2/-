@@ -153,6 +153,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     showTab: (tabId, bounds) => ipcRenderer.invoke('browser:show-tab', { tabId, bounds }),
     syncBounds: (tabId, bounds) => ipcRenderer.invoke('browser:sync-bounds', { tabId, bounds }),
     hideAll: () => ipcRenderer.invoke('browser:hide-all'),
+    showActive: () => ipcRenderer.invoke('browser:show-active'),
     nav: (tabId, action) => ipcRenderer.invoke('browser:nav', { tabId, action }),
     closeTab: (tabId) => ipcRenderer.invoke('browser:close-tab', tabId),
     onState: (cb) => ipcRenderer.on('browser:state', (_e, data) => cb(data)),
