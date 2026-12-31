@@ -1372,9 +1372,9 @@ input, select, textarea {
       <button id="vm-guest-fit" title="화면 비율 유지 맞춤/원본 크기">화면 맞춤</button>
       <button id="vm-guest-fs" title="전체 화면 전환">전체 화면</button>
       <button id="vm-guest-cfg" title="복구 및 시스템 설정">설정/복구</button>
-      <button id="vm-guest-installed" title="Windows 설치 완료 후 다음부터 자동 부팅">설치 완료</button>
+      
       <button id="vm-guest-shell" title="T-T 셸 화면 보기">T-T 화면</button>
-      <button id="vm-guest-power" style="background:#ffd9e8;font-weight:bold" title="가상 Windows 안전 종료">안전 종료</button>
+      <button id="vm-guest-power" style="background:#ffd9e8;font-weight:bold" title="T-T OS 안전 종료">안전 종료</button>
     </div>
   </div>
   <div id="vm-guest-stage">
@@ -6391,24 +6391,6 @@ class OptimizedRfbClient {
     await window.electronAPI?.winCtl?.setFullScreen?.(!isFs);
     setTimeout(applyCanvasFit, 120);
   };
-  const btnInstalled = $('#vm-guest-installed');
-  if (btnInstalled) btnInstalled.onclick = async () => {
-    const res = await window.electronAPI?.vm?.markOsInstalled?.();
-    if (res?.ok) {
-      btnInstalled.hidden = true;
-      toast('Windows 설치 완료 확인됨 — 다음부터는 ISO 없이 자동 부팅됩니다.');
-      const isoSt = await window.electronAPI?.vm?.getIsoStatus?.();
-      if (isoSt?.exists) {
-        showTTConfirm('Windows 설치가 완료되었습니다. 더 이상 필요 없는 설치 ISO 파일을 삭제해 디스크 용량(약 5~7GB)을 확보할까요?', async () => {
-          const del = await window.electronAPI?.vm?.deleteIso?.();
-          if (del?.ok) toast(`ISO 정리 완료 (${del.freedGb || 0} GB 확보)`);
-          else toast(del?.error || 'ISO 정리 실패');
-        });
-      }
-    } else {
-      toast(res?.error || '아직 Windows 설치가 완료되지 않았습니다.');
-    }
-  };
   if (btnCfg) btnCfg.onclick = () => { rfb?.releaseAllInputs?.(); guestScreen.hidden = true; open('Virtual PC'); };
   if (btnShell) btnShell.onclick = () => { rfb?.releaseAllInputs?.(); guestScreen.hidden = true; };
   if (btnReconnectNow) btnReconnectNow.onclick = () => {
@@ -6598,7 +6580,7 @@ class OptimizedRfbClient {
         } catch (err) { toast(`생성 실패: ${err.message}`); }
       }, { style: 'background:#ffd9e8;font-weight:bold' }));
     }
-    if (window.electronAPI?.vm?.downloadIsoOfficial) {
+    if (window.electronAPI?.vm?.pickIso) {
       btns.push(B('T-T OS ISO 선택', async () => {
         const res = await window.electronAPI.vm.pickIso();
         if (res?.ok) { toast('T-T OS ISO 경로를 저장했습니다.'); retryBoot(); }
@@ -6661,32 +6643,6 @@ class OptimizedRfbClient {
     });
   }
 
-  if (window.electronAPI.vm.onIsoProgress) {
-    window.electronAPI.vm.onIsoProgress(p => {
-      if (!p) return;
-      if (p.state === 'downloading') {
-        const mb = p.receivedBytes ? ` (${(p.receivedBytes / (1024 * 1024)).toFixed(0)} MB${p.totalBytes ? ' / ' + (p.totalBytes / (1024 * 1024)).toFixed(0) + ' MB' : ''})` : '';
-        showBootOverlay({
-          title: '♡ Windows 11 ISO 자동 다운로드 중',
-          sub: `${p.message || 'Microsoft 공식 서버에서 자동 저장 중…'}${mb}\n저장 위치: %LOCALAPPDATA%\\T-T\\vm\\iso\\Windows11.iso`,
-          pct: Math.max(5, Math.min(98, p.progress || 10)),
-          actions: [B('다운로드 취소', () => window.electronAPI?.vm?.cancelIsoDownload?.())]
-        });
-      } else if (p.state === 'verifying') {
-        showBootOverlay({
-          title: '♡ Windows 11 ISO 무결성 검사 중',
-          sub: p.message || '부팅 헤더 및 파일 손상 여부를 확인하는 중…',
-          pct: 99,
-          actions: []
-        });
-      } else if (p.state === 'ready') {
-        toast('Windows 11 ISO 자동 준비 완료! 가상 컴퓨터 설치를 시작합니다.');
-        retryBoot();
-      } else if (p.state === 'error') {
-        handleBootProblem(p.lastError || p.message || 'ISO 자동 다운로드에 실패했습니다.', null);
-      }
-    });
-  }
 
   if (window.electronAPI.vm.onStatus) {
     window.electronAPI.vm.onStatus(st => {
