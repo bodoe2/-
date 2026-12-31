@@ -615,11 +615,16 @@ handleSafe('vm:get-recommendation', () => vm.getRecommendation());
 handleSafe('vm:get-iso-status', () => vm.probeEnvironment().then(env => env.iso));
 handleSafe('vm:pick-iso', async () => {
   const { verifyIsoArtifact } = require('./osProvisioner');
-  const defaultIso = path.join(vm.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso');
-  const defaultCheck = verifyIsoArtifact(defaultIso, `${defaultIso}.sha256`, { checkHash: false });
-  if (defaultCheck.valid) {
-    const config = vm.updateConfig({ isoPath: defaultIso, osInstalled: false, installState: 'none' });
-    return { ok: true, isoPath: defaultIso, defaultSelected: true, config };
+  const candidates = [
+    path.join(vm.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso'),
+    path.join(vm.ttRootDir, 'vm', 'iso', 'T-T-OS-x64.iso')
+  ];
+  for (const defaultIso of candidates) {
+    const defaultCheck = verifyIsoArtifact(defaultIso, `${defaultIso}.sha256`, { checkHash: false });
+    if (defaultCheck.valid) {
+      const config = vm.updateConfig({ isoPath: defaultIso, osInstalled: false, installState: 'none' });
+      return { ok: true, isoPath: defaultIso, defaultSelected: true, config };
+    }
   }
   const res = await dialog.showOpenDialog(mainWin, {
     title: 'T-T OS ISO 선택',
