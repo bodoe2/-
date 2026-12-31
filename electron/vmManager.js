@@ -541,10 +541,11 @@ class VmManager {
     const disk = this.getDiskUsage(cfg);
     const isoCheck = verifyIsoArtifact(this.ttIsoPath, this.ttIsoShaPath, { checkHash: false });
     const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
-    const selectedPath = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
-    const selectedCheck = selectedPath === this.ttIsoPath
-      ? isoCheck
-      : verifyIsoArtifact(selectedPath, '', { checkHash: false });
+    const configuredCheck = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath)
+      ? verifyIsoArtifact(cfg.isoPath, '', { checkHash: false })
+      : { valid: false };
+    const selectedPath = configuredCheck.valid ? cfg.isoPath : this.ttIsoPath;
+    const selectedCheck = configuredCheck.valid ? configuredCheck : isoCheck;
     const iso = {
       isoDir: path.dirname(this.ttIsoPath), targetPath: this.ttIsoPath,
       exists: Boolean(selectedCheck.valid), valid: Boolean(selectedCheck.valid),
@@ -552,8 +553,10 @@ class VmManager {
       status: selectedCheck.valid ? 'ready' : 'missing',
       reason: selectedCheck.reason || '', sizeBytes: selectedCheck.sizeBytes || 0
     };
-    if (isoCheck.valid && (!cfg.isoPath || legacyWindowsIso || !fs.existsSync(cfg.isoPath))) {
+    if (isoCheck.valid && (!configuredCheck.valid || legacyWindowsIso)) {
       this.updateConfig({ isoPath: this.ttIsoPath, osInstalled: false, installState: 'none' });
+    } else if (legacyWindowsIso) {
+      this.updateConfig({ isoPath: '', osInstalled: false, installState: 'none' });
     }
     return {
       host,
