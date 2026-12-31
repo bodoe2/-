@@ -318,6 +318,8 @@ class VmManager {
     this.onIsoProgress = typeof opts.onIsoProgress === 'function' ? opts.onIsoProgress : () => {};
     this.ttIsoPath = path.join(this.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso');
     this.ttIsoShaPath = `${this.ttIsoPath}.sha256`;
+    this.legacyTtIsoPath = path.join(this.ttRootDir, 'vm', 'iso', 'T-T-OS-x64.iso');
+    this.legacyTtIsoShaPath = `${this.legacyTtIsoPath}.sha256`;
     this.proc = null;
     this.state = 'stopped'; // stopped | starting | running | stopping | error
     this.lastError = '';
@@ -540,21 +542,24 @@ class VmManager {
     const whpx = await this.checkWhpxSupport(qemuBin);
     const disk = this.getDiskUsage(cfg);
     const isoCheck = verifyIsoArtifact(this.ttIsoPath, this.ttIsoShaPath, { checkHash: false });
+    const legacyTtIsoCheck = verifyIsoArtifact(this.legacyTtIsoPath, this.legacyTtIsoShaPath, { checkHash: false });
     const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
     const configuredCheck = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath)
       ? verifyIsoArtifact(cfg.isoPath, '', { checkHash: false })
       : { valid: false };
-    const selectedPath = configuredCheck.valid ? cfg.isoPath : this.ttIsoPath;
-    const selectedCheck = configuredCheck.valid ? configuredCheck : isoCheck;
+    const defaultPath = isoCheck.valid ? this.ttIsoPath : (legacyTtIsoCheck.valid ? this.legacyTtIsoPath : this.ttIsoPath);
+    const defaultCheck = isoCheck.valid ? isoCheck : legacyTtIsoCheck;
+    const selectedPath = configuredCheck.valid ? cfg.isoPath : defaultPath;
+    const selectedCheck = configuredCheck.valid ? configuredCheck : defaultCheck;
     const iso = {
-      isoDir: path.dirname(this.ttIsoPath), targetPath: this.ttIsoPath,
+      isoDir: path.dirname(defaultPath), targetPath: defaultPath,
       exists: Boolean(selectedCheck.valid), valid: Boolean(selectedCheck.valid),
       activePath: selectedCheck.valid ? selectedPath : '',
       status: selectedCheck.valid ? 'ready' : 'missing',
       reason: selectedCheck.reason || '', sizeBytes: selectedCheck.sizeBytes || 0
     };
-    if (isoCheck.valid && (!configuredCheck.valid || legacyWindowsIso)) {
-      this.updateConfig({ isoPath: this.ttIsoPath, osInstalled: false, installState: 'none' });
+    if (defaultCheck.valid && (!configuredCheck.valid || legacyWindowsIso)) {
+      this.updateConfig({ isoPath: defaultPath, osInstalled: false, installState: 'none' });
     } else if (legacyWindowsIso) {
       this.updateConfig({ isoPath: '', osInstalled: false, installState: 'none' });
     }
@@ -619,8 +624,10 @@ class VmManager {
     // T-T boots from its verified Linux live ISO, never a Windows installer.
     if (!diskOnly) {
       const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
-      const chosenIso = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : this.ttIsoPath;
-      const check = verifyIsoArtifact(chosenIso, chosenIso === this.ttIsoPath ? this.ttIsoShaPath : '', { checkHash: false });
+      const defaultTtIso = fs.existsSync(this.ttIsoPath) ? this.ttIsoPath : this.legacyTtIsoPath;
+      const chosenIso = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : defaultTtIso;
+      const chosenSha = chosenIso === this.ttIsoPath ? this.ttIsoShaPath : (chosenIso === this.legacyTtIsoPath ? this.legacyTtIsoShaPath : '');
+      const check = verifyIsoArtifact(chosenIso, chosenSha, { checkHash: false });
       if (!check.valid) {
         this.state = 'error';
         this.lastError = `T-T OS ISO를 찾을 수 없거나 검증에 실패했습니다: ${check.reason || 'ISO 파일을 선택해 주세요.'}`;
