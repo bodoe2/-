@@ -119,24 +119,39 @@ if ($setupInfo.Length -lt 10MB) {
 }
 
 $packedResources = Join-Path $unpackedDir 'resources'
+$packedAppDir = Join-Path $packedResources 'app'
+$packedAppManifest = Join-Path $packedAppDir 'package.json'
+$packedMain = Join-Path $packedAppDir 'electron\main.js'
+$packedIndex = Join-Path $packedAppDir 'app\index.html'
+$packedNoVncRfb = Join-Path $packedAppDir 'app\vendor\novnc\core\rfb.js'
+$packedNoVncLoader = Join-Path $packedAppDir 'app\vendor\novnc\loader.js'
+$packedSqlite = Join-Path $packedAppDir 'node_modules\better-sqlite3\prebuilds\win32-x64.node'
 $packedQemuDir = Join-Path $packedResources 'qemu'
 $packedQemu = Join-Path $packedQemuDir 'qemu-system-x86_64.exe'
 $packedQemuImg = Join-Path $packedQemuDir 'qemu-img.exe'
-$packedAsar = Join-Path $packedResources 'app.asar'
 $packedIsoBuilder = Join-Path $packedResources 'tt-os-iso\build-tt-iso.sh'
 
-if (-not (Test-Path -LiteralPath $packedQemu -PathType Leaf)) {
-    throw "Bundled QEMU executable is missing: $packedQemu"
+foreach ($requiredFile in @(
+    $packedAppManifest,
+    $packedMain,
+    $packedIndex,
+    $packedNoVncRfb,
+    $packedNoVncLoader,
+    $packedSqlite,
+    $packedQemu,
+    $packedQemuImg,
+    $packedIsoBuilder
+)) {
+    if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
+        throw "Required packaged file is missing: $requiredFile"
+    }
 }
-if (-not (Test-Path -LiteralPath $packedQemuImg -PathType Leaf)) {
-    throw "Bundled qemu-img executable is missing: $packedQemuImg"
+
+$packagedManifest = Get-Content -LiteralPath $packedAppManifest -Raw | ConvertFrom-Json
+if ($packagedManifest.main -ne 'electron/main.js') {
+    throw "Packaged package.json has an unexpected main entry: $($packagedManifest.main)"
 }
-if (-not (Test-Path -LiteralPath $packedAsar -PathType Leaf)) {
-    throw "Electron app.asar is missing: $packedAsar"
-}
-if (-not (Test-Path -LiteralPath $packedIsoBuilder -PathType Leaf)) {
-    throw "Runtime ISO builder was not packaged: $packedIsoBuilder"
-}
+Write-Host '[OK] Unpacked Electron app contains package.json, main process, renderer, noVNC and SQLite native binary.'
 
 $qemuDlls = @(Get-ChildItem -LiteralPath $packedQemuDir -Filter '*.dll' -File)
 if ($qemuDlls.Count -eq 0) {
@@ -155,24 +170,6 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Packaged qemu-img.exe failed its execution test.'
 }
 Write-Host "[OK] Packaged QEMU run tests passed; DLL count: $($qemuDlls.Count)."
-
-$asarListing = & npx --no-install asar list $packedAsar 2>$null
-if ($LASTEXITCODE -eq 0 -and $asarListing) {
-    $asarText = ($asarListing -join "`n").Replace('\', '/')
-    if ($asarText -notmatch 'app/vendor/novnc/core/rfb\.js') {
-        throw 'app.asar is missing app/vendor/novnc/core/rfb.js.'
-    }
-    if ($asarText -notmatch 'app/vendor/novnc/loader\.js') {
-        throw 'app.asar is missing app/vendor/novnc/loader.js.'
-    }
-    if ($asarText -notmatch 'better-sqlite3/prebuilds/win32-x64\.node') {
-        throw 'app.asar is missing better-sqlite3 win32-x64.node.'
-    }
-    Write-Host '[OK] app.asar contains noVNC and better-sqlite3 native binary.'
-} else {
-    throw 'Unable to inspect app.asar contents with the installed asar CLI.'
-}
-
 $sha256 = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
 "$sha256  T-T Setup.exe" | Set-Content -LiteralPath $shaFile -Encoding Ascii
 
