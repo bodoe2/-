@@ -1,28 +1,37 @@
-name: Build T-T Setup.exe (All-in-One Installer)
+name: Build T-T Setup.exe (Windows Installer Only)
 
-"on":
-  workflow_dispatch: {}
+on:
+  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Run automated QEMU + noVNC + Setup.exe build pipeline
+      - name: Build T-T Setup.exe only
         shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload T-T Setup.exe and checksum
+        uses: actions/upload-artifact@v4
         with:
-          name: T-T-Setup-All-in-One
+          name: T-T-Setup-Windows-Installer
           path: |
             dist/T-T Setup.exe
             dist/T-T Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 14

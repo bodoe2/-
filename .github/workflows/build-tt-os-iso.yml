@@ -1,19 +1,20 @@
 name: Build T-T OS ISO (Ubuntu 24.04)
 
+# Deliberately manual-only for this release cycle.
+# The existing ISO has already been built; committing the Windows installer
+# fixes must not start another ISO build.
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'tt-os-iso/**'
-      - 'app/**'
-      - 'app-packages/**'
-      - 'electron/**'
-      - 'package.json'
-      - '.github/workflows/build-tt-os-iso.yml'
+    inputs:
+      confirm_rebuild:
+        description: 'Confirm that you intentionally want to rebuild the T-T OS ISO'
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   build-linux-iso:
+    if: ${{ inputs.confirm_rebuild == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -25,12 +26,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install npm dependencies & bundle noVNC
+      - name: Install npm dependencies and bundle noVNC
         run: |
           npm install --no-audit --no-fund --ignore-scripts
           npm run bundle:novnc
 
-      - name: Verify Linux ISO build prerequisites (strict)
+      - name: Verify ISO build prerequisites
         run: |
           node scripts/verify-bundle.js --mode=linux --strict
           bash tt-os-iso/verify-tt-os.sh --static
@@ -39,20 +40,20 @@ jobs:
         shell: bash
         run: sudo bash tt-os-iso/build-tt-iso.sh 2>&1 | tee build.log
 
-      - name: Upload build log
+      - name: Upload ISO build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
           path: build.log
 
-      - name: Verify generated ISO (CD001 header & SHA256)
+      - name: Verify generated ISO
         run: |
           bash tt-os-iso/verify-tt-os.sh
           ls -lh dist/T-T-OS-x64.iso dist/T-T-OS-x64.iso.sha256
           cat dist/T-T-OS-x64.iso.sha256
 
-      - name: Upload T-T-OS-x64.iso artifact
+      - name: Upload T-T OS ISO artifact
         uses: actions/upload-artifact@v4
         with:
           name: T-T-OS-x64-ISO
