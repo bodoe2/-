@@ -13,6 +13,7 @@ const PINNED_WSL_DISTRO = DISTRO;
 const ISO_FILENAME = 'T-T-OS-x64.iso';
 const ISO_SHA_FILENAME = `${ISO_FILENAME}.sha256`;
 const MIN_TT_OS_ISO_BYTES = 200 * 1024 * 1024; // Real Ubuntu 24.04 + Electron ISO is >= 200MB
+const REQUIRED_TT_OS_BUILD_VERSION = '2027.01.01-gui1';
 const ISO_HEADER_OFFSETS = [0x8001, 0x8801, 0x9001];
 
 const STEP_LABELS = {
@@ -442,7 +443,11 @@ class OsProvisioner {
       }
 
       const existing = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes });
-      if (existing.valid && !forceRetry) {
+      const buildVersionPath = `${this.dirs.isoPath}.build-version`;
+      let existingBuildVersion = '';
+      try { existingBuildVersion = fs.readFileSync(buildVersionPath, 'utf8').trim(); } catch {}
+      const existingIsCurrent = existing.valid && existingBuildVersion === REQUIRED_TT_OS_BUILD_VERSION;
+      if (existingIsCurrent && !forceRetry) {
         this.log('INFO', `Reusing verified existing T-T OS ISO: ${this.dirs.isoPath}`);
         this.saveState({
           phase: 'ready',
@@ -462,22 +467,8 @@ class OsProvisioner {
         return { ok: true, reused: true, iso: existing };
       }
 
-      if (existing.valid && forceRetry) {
-        this.log('INFO', 'forceRetry requested, but existing ISO is valid — reusing to avoid unnecessary rebuild.');
-        this.saveState({
-          phase: 'ready',
-          isoReady: true,
-          isoVerified: true,
-          isoReused: true,
-          isoPath: this.dirs.isoPath,
-          isoSha256: existing.sha256 || '',
-          isoSizeBytes: existing.sizeBytes,
-          progressPercent: 100,
-          currentStep: '기존 검증된 T-T OS ISO 재사용 중',
-          interrupted: false,
-          lastError: ''
-        });
-        return { ok: true, reused: true, iso: existing };
+      if (existing.valid && !existingIsCurrent) {
+        this.log('INFO', `Existing T-T OS ISO build version "${existingBuildVersion || 'unknown'}" is older than required "${REQUIRED_TT_OS_BUILD_VERSION}"; rebuilding the guest OS image.`);
       }
 
       if (this.platform === 'win32') {
@@ -585,6 +576,13 @@ class OsProvisioner {
             currentStep: '생성된 ISO 크기 · CD001 헤더 · SHA256 무결성 검증 중…'
           });
           const check = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes });
+          let builtVersion = '';
+          try { builtVersion = fs.readFileSync(buildVersionPath, 'utf8').trim(); } catch {}
+          if (builtVersion !== REQUIRED_TT_OS_BUILD_VERSION) {
+            const reason = `새 T-T OS GUI 이미지 버전 표시가 없습니다 (expected=${REQUIRED_TT_OS_BUILD_VERSION}, actual=${builtVersion || 'missing'}).`;
+            this.saveState({ phase: 'error', isoReady: false, isoVerified: false, currentStep: '새 OS 이미지 버전 검증 실패', lastError: reason });
+            return resolve({ ok: false, error: reason });
+          }
           if (!check.valid) {
             this.log('ERROR', `ISO verification failed: ${check.reason}`);
             this.saveState({
