@@ -716,31 +716,20 @@ function openOfficialIsoDownloaderWindow() {
   return { ok: true, targetPath, officialDownloadPage: OFFICIAL_MS_DOWNLOAD_PAGE };
 }
 
-handleSafe('vm:get-iso-status', () => vm.isoManager.getStatus());
-handleSafe('vm:download-iso-official', () => openOfficialIsoDownloaderWindow());
-handleSafe('vm:delete-iso', () => {
-  if (!vm) return { ok: false, error: 'VM 관리자가 초기화되지 않았습니다.' };
-  const cfg = vm.getConfig();
-  if (!cfg.osInstalled) {
-    return { ok: false, error: 'Windows 설치가 완료되기 전에는 ISO 파일을 삭제할 수 없습니다.' };
-  }
-  if (vm.isRunning()) {
-    return { ok: false, error: '가상 머신을 먼저 정상 종료한 뒤 ISO 파일을 정리해 주세요.' };
-  }
-  const res = vm.isoManager.deleteIsoFiles();
-  vm.updateConfig({ isoPath: '' });
-  return res;
-});
-handleSafe('vm:cancel-iso-download', () => {
-  if (activeIsoDownloadItem) {
-    try { activeIsoDownloadItem.cancel(); } catch {}
-    activeIsoDownloadItem = null;
-  }
-  vm.isoManager.cancel();
-  if (isoDownloadWin && !isoDownloadWin.isDestroyed()) {
-    isoDownloadWin.close();
-  }
-  return { ok: true };
+handleSafe('vm:get-iso-status', () => vm.probeEnvironment().then(env => env.iso));
+handleSafe('vm:pick-iso', async () => {
+  const res = await dialog.showOpenDialog(mainWin, {
+    title: 'T-T OS ISO 선택',
+    properties: ['openFile'],
+    filters: [{ name: 'T-T OS ISO', extensions: ['iso'] }]
+  });
+  if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+  const selected = res.filePaths[0];
+  const { verifyIsoArtifact } = require('./osProvisioner');
+  const check = verifyIsoArtifact(selected, '', { checkHash: false });
+  if (!check.valid) return { ok: false, error: `선택한 ISO를 사용할 수 없습니다: ${check.reason}` };
+  const config = vm.updateConfig({ isoPath: selected, osInstalled: false, installState: 'none' });
+  return { ok: true, isoPath: selected, config };
 });
 handleSafe('vm:pick-shared-folder', async () => {
   const res = await dialog.showOpenDialog(mainWin, {
