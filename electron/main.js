@@ -765,7 +765,7 @@ handleSafe('vm:boot-now', async () => {
     const bridgeInfo = await vmDisplay.start();
     wsUrl = bridgeInfo.wsUrl;
   }
-  return { ...res, phase: res.ok ? 'running' : 'error', env, wsUrl, config: cfg };
+  return { ...res, phase: res.ok ? 'running' : (res.needsIso ? 'needs-iso' : 'error'), env, wsUrl, config: cfg };
 });
 handleSafe('vm:reconnect-display', async () => {
   if (!vm || !vm.isRunning()) {
