@@ -396,7 +396,12 @@ class OsProvisioner {
     }
     const qemuBin = this.findExistingQemu();
     const wsl = await this.checkWslUbuntu();
-    const iso = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes, checkHash });
+    const isoArtifact = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes, checkHash });
+    let isoBuildVersion = '';
+    try { isoBuildVersion = fs.readFileSync(`${this.dirs.isoPath}.build-version`, 'utf8').trim(); } catch {}
+    const iso = isoArtifact.valid && isoBuildVersion !== REQUIRED_TT_OS_BUILD_VERSION
+      ? { ...isoArtifact, valid: false, status: 'outdated', reason: '기존 T-T OS ISO가 오래된 버전입니다. 새 GUI 부팅 이미지로 업데이트해야 합니다.' }
+      : isoArtifact;
 
     const next = this.saveState({
       phase: iso.valid ? 'ready' : (this.state.interrupted ? 'idle' : 'checking'),
@@ -416,7 +421,7 @@ class OsProvisioner {
       currentStep: iso.valid
         ? '검증된 T-T OS ISO 준비 완료 (재사용)'
         : (this.state.interrupted ? '이전 빌드 중단 감지 · 재시도 준비' : 'OS 빌드 환경 확인 중'),
-      lastError: iso.valid ? '' : (iso.status === 'corrupted' ? iso.reason : '')
+      lastError: iso.valid ? '' : (iso.status === 'corrupted' || iso.status === 'outdated' ? iso.reason : '')
     });
 
     return {
@@ -691,6 +696,7 @@ module.exports = {
   ISO_FILENAME,
   ISO_SHA_FILENAME,
   MIN_TT_OS_ISO_BYTES,
+  REQUIRED_TT_OS_BUILD_VERSION,
   STEP_LABELS,
   parseBuildProgress,
   classifyBuildError,
