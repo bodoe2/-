@@ -73,6 +73,9 @@ class VmDisplayBridge {
     this.wsPort = 0;
     this.token = crypto.randomBytes(16).toString('hex');
     this.connected = false;
+    // A VNC client is accepted only while the Virtual PC window owns the display.
+    // This prevents a hidden guest canvas from being created over the T-T desktop.
+    this.displayAttached = false;
     this.activeSockets = new Set();
     this.pingTimer = null;
   }
@@ -81,6 +84,18 @@ class VmDisplayBridge {
     const p = Math.max(5900, Math.min(5999, Math.round(Number(port) || 5901)));
     this.vncPort = p;
     return this.vncPort;
+  }
+
+  setDisplayAttached(attached) {
+    this.displayAttached = Boolean(attached);
+    if (!this.displayAttached) {
+      for (const sock of this.activeSockets) {
+        try { sock.destroy(); } catch {}
+      }
+      this.activeSockets.clear();
+      this.connected = false;
+    }
+    return this.displayAttached;
   }
 
   emit(status, detail = '') {
@@ -103,6 +118,11 @@ class VmDisplayBridge {
 
       server.on('upgrade', (req, clientSocket) => {
         try {
+          if (!this.displayAttached) {
+            clientSocket.write('HTTP/1.1 409 Conflict\r\nConnection: close\r\n\r\n');
+            clientSocket.destroy();
+            return;
+          }
           const origin = String(req.headers['origin'] || '');
           const originAllowed = !origin || origin === 'null' || origin.startsWith('app://') || origin.startsWith('file://') || origin.startsWith('http://127.0.0.1');
           if (!originAllowed) {
@@ -201,6 +221,7 @@ class VmDisplayBridge {
   }
 
   stop() {
+    this.setDisplayAttached(false);
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
