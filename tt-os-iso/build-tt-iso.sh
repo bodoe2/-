@@ -242,7 +242,7 @@ rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
 grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V52
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
-printf '%s\\n' '2027.01.01-gui1' > "$ISO_OUT.build-version"
+printf '%s\n' '2027.01.01-gui1' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
