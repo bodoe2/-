@@ -452,7 +452,7 @@ class OsProvisioner {
       let existingBuildVersion = '';
       try { existingBuildVersion = fs.readFileSync(buildVersionPath, 'utf8').trim(); } catch {}
       const existingIsCurrent = existing.valid && existingBuildVersion === REQUIRED_TT_OS_BUILD_VERSION;
-      if (existingIsCurrent && !forceRetry) {
+      if (existingIsCurrent) {
         this.log('INFO', `Reusing verified existing T-T OS ISO: ${this.dirs.isoPath}`);
         this.saveState({
           phase: 'ready',
