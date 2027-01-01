@@ -1191,7 +1191,9 @@ input, select, textarea {
 
 
 /* === T-T Virtual PC (QEMU / WHPX / QCOW2) Manager === */
-.tt-vm-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; font-size: 11.5px; color: var(--d); }
+.tt-vm-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; font-size: 11.5px; color: var(--d); }
+.tt-vm-display-slot { flex: 0 1 360px; min-height: 0; min-width: 0; overflow: hidden; }
+.tt-vm-display-slot:empty { display: none !important; }
 .tt-vm-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: linear-gradient(180deg, #ffeef5 0%, #ffdce9 100%);
@@ -1249,25 +1251,28 @@ input, select, textarea {
 #vm-sys-pill.error { background: #ffe3e3; border-color: #c94a4a; color: #8a2323; }
 #vm-sys-pill.stopping { background: #fff5d6; border-color: #d6a637; color: #7a5812; }
 #vm-guest-screen {
-  position: relative; inset: auto; z-index: 1;
+  position: relative; inset: auto; z-index: auto;
   display: flex; flex-direction: column;
-  width: 100%; height: min(52vh, 460px); min-height: 240px;
-  flex: 0 0 auto; overflow: hidden;
-  background: #1f141a; border: 1px solid #d995b3; border-radius: 3px;
+  width: 100%; height: 100%; min-height: 170px; max-height: 100%;
+  flex: 1 1 auto; overflow: hidden; contain: layout paint size;
+  background: #100b0f; border: 1px solid #d995b3; border-radius: 3px;
 }
 #vm-guest-screen[hidden] { display: none !important; }
-#vm-guest-bar { display: none !important; }
-#vm-guest-stage { width: 100%; height: 100%; min-height: 0; flex: 1 1 auto; }
-#vm-guest-canvas { max-width: 100%; max-height: 100%; }
-#vm-guest-screen[hidden] { display: none !important; }
-#vm-guest-bar {
-  height: 28px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 0 8px;
-  background: linear-gradient(180deg, #ffeef5 0%, #ffdce9 100%);
-  border-bottom: 1px solid #d48cae;
-  font-size: 11px; color: #763858;
+/* Plain guest viewport: keep all noVNC toolbar/status chrome out of the desktop. */
+#vm-guest-bar, #noVNC_control_bar, #noVNC_status, #noVNC_connect_dlg,
+.noVNC_control_bar, .noVNC_status { display: none !important; }
+#vm-guest-stage {
+  position: relative; isolation: isolate; contain: strict;
+  width: 100%; height: 100%; min-width: 0; min-height: 0;
+  flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; background: #100b0f;
 }
+#vm-guest-stage > canvas, #vm-guest-stage .noVNC_canvas {
+  display: block; max-width: 100%; max-height: 100%; object-fit: contain;
+}
+#vm-guest-canvas { outline: none; cursor: default; background: #000; }
+#vm-guest-canvas.low-spec { image-rendering: pixelated; }
+#vm-guest-canvas.reconnecting { opacity: 0.62; filter: grayscale(20%); }
 #vm-guest-stage {
   flex: 1; display: flex; align-items: center; justify-content: center;
   overflow: hidden; position: relative; background: #180f14;
@@ -1681,6 +1686,8 @@ function setActiveWin(w, tab) {
       window.electronAPI.browser.hideAll().catch(() => {});
     }
   }
+  // Attach the guest display only while its owning Virtual PC window is active.
+  window.__TT_VM_WINDOW_ACTIVE?.(Boolean(w && !w.hidden && w.dataset.app === 'Virtual PC'));
 }
 
 const SINGLE_INSTANCE_APPS = new Set(['Internet', 'My Files', 'Control Panel', 'App Store', 'Media Player', 'Calculator', 'Windows Apps', 'Terminal']);
@@ -1748,7 +1755,7 @@ function open(name, arg) {
     B('–', () => {
       w.hidden = true;
       tab.classList.remove('pressed');
-      if (activeWin === w) activeWin = null;
+      if (activeWin === w) setActiveWin(null, null);
     }, { className: 'win-ctrl', title: '최소화' }),
     B('□', () => {
       if (old) {
@@ -1765,7 +1772,7 @@ function open(name, arg) {
       w.remove();
       tab.remove();
       updateTrayCount();
-      if (activeWin === w) activeWin = null;
+      if (activeWin === w) setActiveWin(null, null);
       beep(420, 0.07);
     }, { className: 'win-ctrl close', title: '닫기' })
   );
@@ -1788,7 +1795,7 @@ function open(name, arg) {
     if (!w.hidden && Number(w.style.zIndex) === z) {
       w.hidden = true;
       tab.classList.remove('pressed');
-      if (activeWin === w) activeWin = null;
+      if (activeWin === w) setActiveWin(null, null);
     } else {
       w.hidden = false;
       front();
@@ -1806,6 +1813,7 @@ function open(name, arg) {
     titleSpan.textContent = title;
     tabLabel.textContent = title;
   });
+  window.__TT_VM_WINDOW_ACTIVE?.(name === 'Virtual PC');
 }
 
 const apps = {
@@ -3325,6 +3333,7 @@ const apps = {
     let logs = '';
 
     const wrap = E('div', { className: 'tt-vm-wrap' });
+    const displaySlot = E('div', { className: 'tt-vm-display-slot' });
     const stateBadge = E('span', { className: 'tt-vm-badge', textContent: '상태 확인 중…' });
     const tabBtns = {};
     const bodyEl = E('div', { className: 'tt-vm-body' });
@@ -3640,6 +3649,7 @@ const apps = {
         stateBadge
       ),
       tabsRow,
+      displaySlot,
       bodyEl
     );
     b.append(wrap);
@@ -6322,6 +6332,7 @@ class OptimizedRfbClient {
   const guestScreen = $('#vm-guest-screen');
   const guestStage = $('#vm-guest-stage');
   const guestCanvas = $('#vm-guest-canvas');
+  let vmWindowActive = false;
   const guestDispLabel = $('#vm-guest-disp-label');
   const guestStats = $('#vm-guest-stats');
   const profileSel = $('#vm-guest-profile');
@@ -6362,19 +6373,44 @@ class OptimizedRfbClient {
   };
 
   const revealGuestScreen = () => {
-    const vmWrap = document.querySelector('.win[data-app="Virtual PC"] .tt-vm-wrap');
-    if (!guestScreen || !vmWrap) return;
-    const vmBody = vmWrap.querySelector('.tt-vm-body');
-    if (guestScreen.parentElement !== vmWrap) vmWrap.insertBefore(guestScreen, vmBody || null);
+    const slot = document.querySelector('.win[data-app="Virtual PC"] .tt-vm-display-slot');
+    if (!guestScreen || !slot || !vmWindowActive) return false;
+    if (guestScreen.parentElement !== slot) slot.append(guestScreen);
     guestScreen.hidden = false;
     enterGuestPresentation();
     requestAnimationFrame(() => { applyCanvasFit(); rfb?.setFit?.(true); });
+    return true;
   };
 
   const concealGuestScreen = () => {
     if (guestScreen) guestScreen.hidden = true;
     leaveGuestPresentation();
   };
+
+  const setVmWindowActive = async (active) => {
+    const next = Boolean(active);
+    if (next === vmWindowActive && (!next || rfb)) return;
+    vmWindowActive = next;
+    if (!next) {
+      intentionalClose = true;
+      rfb?.close?.();
+      rfb = null;
+      concealGuestScreen();
+      try { await window.electronAPI?.vm?.attachDisplay?.(false); } catch {}
+      return;
+    }
+    intentionalClose = false;
+    if (!revealGuestScreen()) return;
+    try {
+      await window.electronAPI?.vm?.attachDisplay?.(true);
+    } catch {
+      updatePill('error', '● 화면 연결 실패');
+      return;
+    }
+    if (vmRunning && currentWsUrl && !rfb) connectDisplay(currentWsUrl);
+  };
+
+  window.__TT_VM_WINDOW_ACTIVE = setVmWindowActive;
 
   const applyCanvasFit = () => {
     if (!guestStage || !guestCanvas) return;
@@ -6508,6 +6544,7 @@ class OptimizedRfbClient {
   const connectDisplay = (wsUrl) => {
     if (!wsUrl) return;
     currentWsUrl = wsUrl;
+    if (!vmWindowActive) return;
     intentionalClose = false;
     rfb?.close();
 
@@ -6515,7 +6552,19 @@ class OptimizedRfbClient {
     if (window.TT_NOVNC_RFB) {
       try {
         const client = new window.TT_NOVNC_RFB(guestStage, wsUrl, { shared: true });
-        client.scaleViewport = fitMode;
+        client.scaleViewport = true;
+        client.clipViewport = false;
+        client.addEventListener('desktopsize', event => {
+          const width = Number(event.detail?.width);
+          const height = Number(event.detail?.height);
+          if (width > 0 && height > 0) {
+            guestW = width;
+            guestH = height;
+            applyCanvasFit();
+            client.scaleViewport = fitMode;
+            client.clipViewport = !fitMode;
+          }
+        });
         client.addEventListener('connect', () => {
           reconnectAttempts = 0;
           if (reconnectBanner) reconnectBanner.hidden = true;
