@@ -37,7 +37,7 @@ if ! flock -n 9; then
   echo "이미 실행 중인 빌드가 끝나기를 기다립니다..."
   flock 9
   if [[ -f "$ISO_OUT" && -f "$SHA_OUT" && -f "$ISO_OUT.build-version" ]] \
-    && grep -Fxq '2027.01.01-gui3' "$ISO_OUT.build-version" \
+    && grep -Fxq '2027.01.01-gui4' "$ISO_OUT.build-version" \
     && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
 fi
 for m in dev/pts dev proc sys; do umount -l "$BUILD_DIR/rootfs/$m" 2>/dev/null || true; done
@@ -228,8 +228,9 @@ ln -sfn /lib/systemd/system/graphical.target "$ROOTFS/etc/systemd/system/default
 printf '%s\n' '/usr/sbin/lightdm' > "$ROOTFS/etc/X11/default-display-manager"
 # Ubuntu reads the active Plymouth theme from /lib/plymouth/themes/default.plymouth.
 # Point that initramfs-visible entry at the T-T theme so no Ubuntu logo appears during boot.
-mkdir -p "$ROOTFS/lib/plymouth/themes"
-ln -sfn /usr/share/plymouth/themes/tt/tt.plymouth "$ROOTFS/lib/plymouth/themes/default.plymouth"
+mkdir -p "$ROOTFS/lib/plymouth/themes/tt"
+cp "$ROOTFS/usr/share/plymouth/themes/tt/tt.plymouth" "$ROOTFS/lib/plymouth/themes/default.plymouth"
+cp "$ROOTFS/usr/share/plymouth/themes/tt/tt.script" "$ROOTFS/lib/plymouth/themes/tt/tt.script"
 cat > "$ROOTFS/etc/default/grub" << 'GRUB_DEFAULTS'
 GRUB_DEFAULT=0
 GRUB_TIMEOUT_STYLE=hidden
@@ -271,7 +272,7 @@ rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
 grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V53
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
-printf '%s\n' '2027.01.01-gui3' > "$ISO_OUT.build-version"
+printf '%s\n' '2027.01.01-gui4' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
