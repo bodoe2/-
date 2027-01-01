@@ -263,7 +263,10 @@ test('Windows setup imports the verified bundled ISO without invoking WSL', asyn
   fs.mkdirSync(bundled, { recursive: true });
   const iso = path.join(bundled, 'T-T-OS-x64.iso');
   fs.writeFileSync(iso, data);
-  fs.writeFileSync(`${iso}.sha256`, crypto.createHash('sha256').update(data).digest('hex'));
+  fs.truncateSync(iso, 200 * 1024 * 1024);
+  const bundledHash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(iso)) bundledHash.update(chunk);
+  fs.writeFileSync(`${iso}.sha256`, bundledHash.digest('hex'));
   fs.writeFileSync(`${iso}.build-version`, '2027.01.01-gui9\\n');
   const m = machine({ wsl: false, distro: false });
   const p = new OsProvisioner(path.join(root, 'user-data'), {
