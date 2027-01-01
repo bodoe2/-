@@ -53,7 +53,7 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
         const data = isoBytes();
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
-        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui6\n');
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui7\n');
       } else child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
       child.emit('exit', exit);
     });
