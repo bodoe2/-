@@ -89,6 +89,8 @@ $bootScripts = @(
     $isoBuilder,
     (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-session.sh'),
     (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-set-resolution.sh'),
+    (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-home-persistence.sh'),
+    (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-check-persistence.sh'),
     (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-launch.sh')
 )
 foreach ($bootScript in $bootScripts) {
