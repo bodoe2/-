@@ -3133,7 +3133,7 @@ const apps = {
           items = rows.map(r => ({
             id: r.id, filename: r.filename, totalBytes: r.total_bytes || r.size_bytes || 0,
             receivedBytes: r.received_bytes || r.size_bytes || 0, speedBps: 0, state: r.status || 'completed',
-            isExecutable: /\.(exe|msi)$/i.test(r.filename)
+            isExecutable: /\.(exe|msi)$/i.test(r.filename) || (navigator.platform?.toLowerCase().includes('linux') && /\.(appimage|sh)$/i.test(r.filename))
           }));
         } catch {}
       }
