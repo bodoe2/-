@@ -52,7 +52,7 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
         const data = isoBytes();
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
-        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui2\n');
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui3\n');
       } else child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
       child.emit('exit', exit);
     });
@@ -132,6 +132,8 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   const launcher = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-launch.sh'), 'utf8');
   const lightdm = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'etc', 'lightdm', 'lightdm.conf.d', '50-tt-autologin.conf'), 'utf8');
   const desktop = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'xsessions', 'tt-kiosk.desktop'), 'utf8');
+  const splash = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'plymouth', 'themes', 'tt', 'tt.script'), 'utf8');
+  const splashTheme = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'plymouth', 'themes', 'tt', 'tt.plymouth'), 'utf8');
 
   assert.match(builder, /lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner/);
   assert.ok(builder.includes('getty@tty1.service'));
@@ -141,4 +143,8 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(launcher, /TT_OS_KIOSK=1/);
   assert.match(lightdm, /autologin-session=tt-kiosk/);
   assert.ok(desktop.includes('Exec=/usr/local/bin/tt-os-session.sh'));
+  assert.match(builder, /default\\.plymouth/);
+  assert.match(splash, /Window.SetBackgroundTopColor/);
+  assert.match(splash, /Image.Text\("T-T"/);
+  assert.match(splashTheme, /ModuleName=script/);
 });
