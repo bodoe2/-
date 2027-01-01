@@ -253,3 +253,29 @@ test('QEMU virtio display requests a full-HD T-T desktop', () => {
   assert.ok(args.includes('-vnc'));
   assert.ok(args.includes('127.0.0.1:1'));
 });
+
+
+test('Windows setup imports the verified bundled ISO without invoking WSL', async () => {
+  const root = tmp();
+  const bundled = path.join(root, 'bundled');
+  const data = Buffer.alloc(0x10000);
+  data.write('CD001', 0x8001);
+  fs.mkdirSync(bundled, { recursive: true });
+  const iso = path.join(bundled, 'T-T-OS-x64.iso');
+  fs.writeFileSync(iso, data);
+  fs.writeFileSync(`${iso}.sha256`, crypto.createHash('sha256').update(data).digest('hex'));
+  fs.writeFileSync(`${iso}.build-version`, '2027.01.01-gui9\\n');
+  const m = machine({ wsl: false, distro: false });
+  const p = new OsProvisioner(path.join(root, 'user-data'), {
+    platform: 'win32',
+    projectRoot: path.join(__dirname, '..'),
+    bundledIsoDir: bundled,
+    wslSetup: m.setup,
+    spawnFn: fakeSpawn([])
+  });
+  const imported = await p.installBundledIsoIfAvailable();
+  assert.equal(imported.ok, true);
+  assert.equal(fs.existsSync(p.dirs.isoPath), true);
+  assert.equal(fs.readFileSync(`${p.dirs.isoPath}.build-version`, 'utf8').trim(), '2027.01.01-gui9');
+  assert.equal(m.calls.length, 0, 'bundled ISO import must not call wsl.exe');
+});
