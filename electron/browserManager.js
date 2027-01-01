@@ -2,6 +2,7 @@ const { WebContentsView, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { ensureDirectories, sanitizeFileName, resolveInside, appendLog } = require('./storage');
+const { launchGuestFile, GUEST_EXECUTABLE_EXTENSIONS } = require('./guestFileLauncher');
 
 function isAllowedWebUrl(raw) {
   try {
@@ -43,7 +44,9 @@ class BrowserManager {
       const { fileName, fullPath } = uniquePath(dlDir, item.getFilename());
       item.setSavePath(fullPath); // Real disk path: %USERPROFILE%\Downloads\<file> (or user-selected dir); NEVER auto-execute
 
-      const isExecutable = /\.(exe|msi|bat|cmd|ps1)$/i.test(fileName);
+      const isExecutable = process.platform === 'win32'
+        ? /\.(exe|msi|bat|cmd|ps1)$/i.test(fileName)
+        : GUEST_EXECUTABLE_EXTENSIONS.has(path.extname(fileName).toLowerCase());
       const isZip = /\.zip$/i.test(fileName);
       const isRar = /\.rar$/i.test(fileName);
       const dbId = this.db.recordDownload({
@@ -145,22 +148,11 @@ class BrowserManager {
     if (!row || !row.save_path) return { ok: false, error: '다운로드 기록을 찾을 수 없습니다.' };
     const safe = resolveInside(this.getDownloadDir(), path.basename(row.save_path));
     if (!fs.existsSync(safe)) return { ok: false, error: '디스크에 파일이 없습니다.' };
+    const guestLaunch = launchGuestFile(safe, { confirmed });
+    if (guestLaunch.handled) return guestLaunch;
     const ext = path.extname(safe).toLowerCase();
-    if (ext === '.exe' || ext === '.msi') {
-      if (!confirmed) {
-        return {
-          ok: false,
-          needsConfirmation: true,
-          filename: path.basename(safe),
-          targetPath: safe,
-          reason: ext === '.msi'
-            ? '다운로드한 설치 파일(.msi)입니다. 출처가 신뢰할 수 있을 때만 실행하세요. Windows 보안 확인(UAC)이 표시됩니다.'
-            : '다운로드한 실행 파일(.exe)입니다. 출처가 신뢰할 수 있을 때만 실행하세요. Windows 보안 확인(UAC)이 표시됩니다.'
-        };
-      }
-      if (winBridge) return winBridge.launchProgram(safe, true);
-      const err = await shell.openPath(safe);
-      return err ? { ok: false, error: err } : { ok: true, targetPath: safe };
+    if ((ext === '.exe' || ext === '.msi') && winBridge) {
+      return winBridge.launchProgram(safe, Boolean(confirmed));
     }
     const err = await shell.openPath(safe);
     return err ? { ok: false, error: err } : { ok: true, targetPath: safe };
