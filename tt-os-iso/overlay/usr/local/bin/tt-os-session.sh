@@ -12,7 +12,7 @@ export ELECTRON_DISABLE_SANDBOX=1
 xset s off >/dev/null 2>&1 || true
 xset s noblank >/dev/null 2>&1 || true
 xset -dpms >/dev/null 2>&1 || true
-/usr/local/bin/tt-os-set-resolution.sh >/dev/null 2>&1 || true
+/usr/local/bin/tt-os-set-resolution.sh >> /var/log/tt-os.log 2>&1 || true
 
 # Openbox autostart launches the original T-T Electron shell in kiosk mode.
 exec openbox-session
