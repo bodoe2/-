@@ -6389,7 +6389,7 @@ class OptimizedRfbClient {
 
   const setVmWindowActive = async (active) => {
     const next = Boolean(active);
-    if (next === vmWindowActive && (!next || rfb)) return;
+    if (next === vmWindowActive && (!next || rfb || !vmRunning)) return;
     vmWindowActive = next;
     if (!next) {
       intentionalClose = true;
@@ -6400,14 +6400,9 @@ class OptimizedRfbClient {
       return;
     }
     intentionalClose = false;
-    if (!revealGuestScreen()) return;
-    try {
-      await window.electronAPI?.vm?.attachDisplay?.(true);
-    } catch {
-      updatePill('error', '● 화면 연결 실패');
-      return;
-    }
-    if (vmRunning && currentWsUrl && !rfb) connectDisplay(currentWsUrl);
+    // Do not show an empty black viewport when the VM is stopped or still booting.
+    if (vmRunning && currentWsUrl) connectDisplay(currentWsUrl);
+    else concealGuestScreen();
   };
 
   window.__TT_VM_WINDOW_ACTIVE = setVmWindowActive;
@@ -6541,11 +6536,20 @@ class OptimizedRfbClient {
     }
   };
 
-  const connectDisplay = (wsUrl) => {
+  const connectDisplay = async (wsUrl) => {
     if (!wsUrl) return;
     currentWsUrl = wsUrl;
     if (!vmWindowActive) return;
+    if (!revealGuestScreen()) return;
     intentionalClose = false;
+    try {
+      const attached = await window.electronAPI?.vm?.attachDisplay?.(true);
+      if (attached && attached.ok === false) throw new Error(attached.error || '디스플레이 연결을 허용하지 못했습니다.');
+    } catch {
+      updatePill('error', '● 화면 연결 실패');
+      return;
+    }
+    if (!vmWindowActive || currentWsUrl !== wsUrl) return;
     rfb?.close();
 
     // If user bundled official noVNC (@novnc/novnc) on Windows, use it automatically
