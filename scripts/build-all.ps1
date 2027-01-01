@@ -1,10 +1,10 @@
 param(
-    [ValidateSet('installer', 'portable')]
-    [string]$Target = 'installer'
+    [ValidateSet('portable')]
+    [string]$Target = 'portable'
 )
 
 # T-T Windows packaging pipeline. The Ubuntu ISO is prebuilt on GitHub Linux runners.
-# Select -Target portable for a single-file portable executable or installer for NSIS.
+# This pipeline intentionally produces only the single-file T-T Portable.exe.
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -115,7 +115,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "noVNC bundling failed with exit code $LASTEXITCODE"
 }
 
-$currentStep = '[5/7] Verify all required installer components'
+$currentStep = '[5/7] Verify all required portable components'
 Write-Host "--- $currentStep ---"
 & node (Join-Path $root 'scripts\verify-bundle.js') --strict "--mode=$Target"
 if ($LASTEXITCODE -ne 0) {
@@ -124,11 +124,11 @@ if ($LASTEXITCODE -ne 0) {
 
 $distDir = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-$outputName = if ($Target -eq 'portable') { 'T-T Portable.exe' } else { 'T-T Setup.exe' }
+$outputName = 'T-T Portable.exe'
 $outputExe = Join-Path $distDir $outputName
 $shaFile = "$outputExe.sha256"
 $unpackedDir = Join-Path $distDir 'win-unpacked'
-$electronBuilderTarget = if ($Target -eq 'portable') { 'portable' } else { 'nsis' }
+$electronBuilderTarget = 'portable'
 
 $currentStep = "[6/7] Build T-T Windows $Target package"
 Write-Host "--- $currentStep ---"
