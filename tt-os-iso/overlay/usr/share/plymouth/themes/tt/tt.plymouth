@@ -4,5 +4,5 @@ Description=T-T OS startup screen
 ModuleName=script
 
 [script]
-ImageDir=/usr/share/plymouth/themes/tt
-ScriptFile=/usr/share/plymouth/themes/tt/tt.script
+ImageDir=/lib/plymouth/themes/tt
+ScriptFile=/lib/plymouth/themes/tt/tt.script
