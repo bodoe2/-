@@ -196,10 +196,10 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(splashTheme, /ModuleName=script/);
   assert.match(builder, /persistent ignore_uuid/);
   assert.match(builder, /tt-os-home-persistence\.service/);
-  assert.match(persistence, /writable\\|casper-rw/);
-  assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
+  assert.match(persistence, /writable\|casper-rw/);
+  assert.match(persistence, /findmnt -rn -o SOURCE,TARGET/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
-  assert.match(persistenceCheck, /writable\\|casper-rw/);
+  assert.match(persistenceCheck, /writable\|casper-rw/);
 });
 
 
@@ -322,8 +322,8 @@ test('ISO contains the complete existing T-T desktop application and persistent 
   assert.notEqual(driveIndex, -1);
   assert.match(args[driveIndex + 1], /file=T-T\/vm\/disks\/tt-windows\.qcow2,format=qcow2/);
   assert.ok(!args.includes('-snapshot'), 'persistent disk must never use QEMU snapshot mode');
-  assert.match(persistence, /mkfs\.ext4 -F -L TT-HOME/);
-  assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
+  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|\/dev\/vda|\/dev\/sda/);
+  assert.match(persistence, /findmnt -rn -o SOURCE,TARGET/);
   assert.doesNotMatch(persistence, /mkfs|parted|wipefs|\\/dev\\/vda|\\/dev\\/sda/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
 });
