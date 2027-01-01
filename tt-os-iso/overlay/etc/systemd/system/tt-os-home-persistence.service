@@ -1,0 +1,13 @@
+[Unit]
+Description=Initialize and mount persistent T-T user storage
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service local-fs.target
+Before=lightdm.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tt-os-home-persistence.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
