@@ -122,3 +122,23 @@ test('failed build shows an error and retry works', async () => {
   assert.equal(p.state.phase, 'error');
   assert.equal((await run(prov(root, machine(), seen), { forceRetry: true })).ok, true);
 });
+
+
+test('T-T OS boots directly to graphical kiosk session at full HD', () => {
+  const root = path.join(__dirname, '..');
+  const builder = fs.readFileSync(path.join(root, 'tt-os-iso', 'build-tt-iso.sh'), 'utf8');
+  const session = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-session.sh'), 'utf8');
+  const resolution = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-set-resolution.sh'), 'utf8');
+  const launcher = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-launch.sh'), 'utf8');
+  const lightdm = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'etc', 'lightdm', 'lightdm.conf.d', '50-tt-autologin.conf'), 'utf8');
+  const desktop = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'xsessions', 'tt-kiosk.desktop'), 'utf8');
+
+  assert.match(builder, /lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner/);
+  assert.match(builder, /getty@tty1\\.service/);
+  assert.match(builder, /set timeout=0/);
+  assert.match(session, /exec openbox-session/);
+  assert.match(resolution, /1920x1080/);
+  assert.match(launcher, /TT_OS_KIOSK=1/);
+  assert.match(lightdm, /autologin-session=tt-kiosk/);
+  assert.match(desktop, /Exec=\\/usr\\/local\\/bin\\/tt-os-session\\.sh/);
+});
