@@ -130,6 +130,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getLogs: () => ipcRenderer.invoke('vm:get-logs'),
     bootNow: () => ipcRenderer.invoke('vm:boot-now'),
     reconnectDisplay: () => ipcRenderer.invoke('vm:reconnect-display'),
+    attachDisplay: (attached) => ipcRenderer.invoke('vm:display-attach', Boolean(attached)),
 
     verifyDiskBoot: () => ipcRenderer.invoke('vm:verify-disk-boot'),
 
