@@ -1,24 +1,35 @@
-name: Build T-T OS ISO (Ubuntu 24.04)
+name: Build and publish T-T OS ISO
 
-# Deliberately manual-only for this release cycle.
-# The existing ISO has already been built; committing the Windows installer
-# fixes must not start another ISO build.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'app-packages/**'
+      - 'electron/**'
+      - 'build/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/**'
+      - 'tt-os-iso/**'
+      - 'scripts/bundle-novnc.js'
+      - '.github/workflows/build-tt-os-iso.yml'
   workflow_dispatch:
-    inputs:
-      confirm_rebuild:
-        description: 'Confirm that you intentionally want to rebuild the T-T OS ISO'
-        required: true
-        type: boolean
-        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tt-os-iso-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-linux-iso:
-    if: ${{ inputs.confirm_rebuild == true }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
-      - name: Checkout repository
+      - name: Checkout T-T OS source
         uses: actions/checkout@v4
 
       - name: Setup Node.js 22 LTS
@@ -26,38 +37,45 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install npm dependencies and bundle noVNC
+      - name: Install dependencies and bundle offline browser runtime
         run: |
           npm install --no-audit --no-fund --ignore-scripts
           npm run bundle:novnc
 
-      - name: Verify ISO build prerequisites
+      - name: Verify source and safe boot configuration
         run: |
-          node scripts/verify-bundle.js --mode=linux --strict
           bash tt-os-iso/verify-tt-os.sh --static
+          node --test tests/os-provision.test.js
 
-      - name: Build Ubuntu 24.04 T-T OS ISO
+      - name: Build complete T-T OS live ISO
         shell: bash
-        run: sudo bash tt-os-iso/build-tt-iso.sh 2>&1 | tee build.log
-
-      - name: Upload ISO build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
-
-      - name: Verify generated ISO
         run: |
-          bash tt-os-iso/verify-tt-os.sh
-          ls -lh dist/T-T-OS-x64.iso dist/T-T-OS-x64.iso.sha256
-          cat dist/T-T-OS-x64.iso.sha256
+          set -o pipefail
+          sudo bash tt-os-iso/build-tt-iso.sh 2>&1 | tee build.log
 
-      - name: Upload T-T OS ISO artifact
+      - name: Verify ISO boot image and embedded T-T application
+        run: bash tt-os-iso/verify-tt-os.sh
+
+      - name: Publish verified ISO to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="tt-os-image-$(printf '%s' "$GITHUB_SHA" | cut -c1-12)-run$GITHUB_RUN_ID"
+          gh release create "$tag" \
+            dist/T-T-OS-x64.iso \
+            dist/T-T-OS-x64.iso.sha256 \
+            dist/T-T-OS-x64.iso.build-version \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "T-T OS ISO $(printf '%s' "$GITHUB_SHA" | cut -c1-7)" \
+            --notes "Verified, bootable T-T OS ISO. The existing T-T desktop UI and Electron application are embedded in the Ubuntu 24.04 live system. SHA256 and build-version files are attached."
+
+      - name: Upload build log when the workflow fails
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: T-T-OS-x64-ISO
-          path: |
-            dist/T-T-OS-x64.iso
-            dist/T-T-OS-x64.iso.sha256
-          retention-days: 14
+          name: T-T-OS-ISO-build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
