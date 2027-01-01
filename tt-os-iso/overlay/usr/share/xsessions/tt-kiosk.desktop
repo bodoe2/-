@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=T-T OS
+Comment=Full-screen T-T desktop session
+Exec=/usr/local/bin/tt-os-session.sh
+Type=Application
+DesktopNames=T-T
