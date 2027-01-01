@@ -29,6 +29,13 @@ let mainWin = null;
 let vm = null;
 let vmDisplay = null;
 let osProv = null;
+const isNativeGuest = process.env.TT_OS_KIOSK === '1';
+
+function requireVm() {
+  if (isNativeGuest) throw new Error('T-T OS 자체 실행 환경에서는 별도의 Virtual PC를 실행하지 않습니다.');
+  if (!vm) throw new Error('가상 머신 관리자가 준비되지 않았습니다.');
+  return vm;
+}
 
 function assertTrustedSender(event) {
   if (!mainWin || event.sender !== mainWin.webContents) {
@@ -617,20 +624,20 @@ handleSafe('browser:close-tab', (_e, tabId) => browser.closeTab(String(tabId)));
 
 
 // Persistent QEMU/WHPX Virtual Machine IPC (isolated from host PC by default)
-handleSafe('vm:probe', () => vm.probeEnvironment());
-handleSafe('vm:get-config', () => vm.getConfig());
+handleSafe('vm:probe', () => isNativeGuest ? ({ guestNative: true, status: { state: 'running', displayState: 'native' }, host: { platform: process.platform }, qemuInstalled: false, qemuImgInstalled: false, disk: { diskExists: false }, iso: { valid: false } }) : requireVm().probeEnvironment());
+handleSafe('vm:get-config', () => requireVm().getConfig());
 handleSafe('vm:update-config', (_e, partial) => {
-  const cfg = vm.updateConfig(partial);
+  const cfg = requireVm().updateConfig(partial);
   if (vmDisplay && cfg.vncPort) vmDisplay.updateVncPort(cfg.vncPort);
   return cfg;
 });
-handleSafe('vm:get-recommendation', () => vm.getRecommendation());
-handleSafe('vm:get-iso-status', () => vm.probeEnvironment().then(env => env.iso));
+handleSafe('vm:get-recommendation', () => requireVm().getRecommendation());
+handleSafe('vm:get-iso-status', () => requireVm().probeEnvironment().then(env => env.iso));
 handleSafe('vm:pick-iso', async () => {
   const { verifyIsoArtifact } = require('./osProvisioner');
   const candidates = [
-    path.join(vm.ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso'),
-    path.join(vm.ttRootDir, 'vm', 'iso', 'T-T-OS-x64.iso')
+    path.join(requireVm().ttRootDir, 'os', 'iso', 'T-T-OS-x64.iso'),
+    path.join(requireVm().ttRootDir, 'vm', 'iso', 'T-T-OS-x64.iso')
   ];
   for (const defaultIso of candidates) {
     const defaultCheck = verifyIsoArtifact(defaultIso, `${defaultIso}.sha256`, { checkHash: false });
@@ -661,19 +668,19 @@ handleSafe('vm:pick-shared-folder', async () => {
   vm.updateConfig({ sharedFolderEnabled: true, sharedFolderPath });
   return sharedFolderPath;
 });
-handleSafe('vm:create-disk', (_e, opts) => vm.createDisk(opts || {}));
-handleSafe('vm:get-disk-usage', () => vm.getDiskUsage());
-handleSafe('vm:start', (_e, opts) => vm.start(opts || {}));
+handleSafe('vm:create-disk', (_e, opts) => requireVm().createDisk(opts || {}));
+handleSafe('vm:get-disk-usage', () => requireVm().getDiskUsage());
+handleSafe('vm:start', (_e, opts) => requireVm().start(opts || {}));
 handleSafe('vm:boot-now', async () => {
-  const env = await vm.probeEnvironment();
+  const env = await requireVm().probeEnvironment();
   if (!env.qemuInstalled) return { ok: false, phase: 'needs-setup', error: 'QEMU 실행 엔진이 설치되어 있지 않습니다.', env };
   if (!env.disk.diskExists) return { ok: false, phase: 'needs-setup', error: '영구 가상 디스크(QCOW2)가 없습니다.', env };
   // Never spawn a duplicate QEMU process when already running; just reconnect display bridge
-  const res = vm.isRunning()
+  const res = requireVm().isRunning()
     ? { ok: true, alreadyRunning: true }
-    : await vm.start({});
+    : await requireVm().start({});
   let wsUrl = '';
-  const cfg = vm.getConfig();
+  const cfg = requireVm().getConfig();
   if (res.ok && cfg.displayMode !== 'external' && vmDisplay) {
     vmDisplay.updateVncPort(cfg.vncPort || 5901);
     const bridgeInfo = await vmDisplay.start();
@@ -682,10 +689,10 @@ handleSafe('vm:boot-now', async () => {
   return { ...res, phase: res.ok ? 'running' : (res.needsIso ? 'needs-iso' : 'error'), env, wsUrl, config: cfg };
 });
 handleSafe('vm:reconnect-display', async () => {
-  if (!vm || !vm.isRunning()) {
+  if (!vm || !requireVm().isRunning()) {
     return { ok: false, error: '실행 중인 가상 머신이 없습니다.' };
   }
-  const cfg = vm.getConfig();
+  const cfg = requireVm().getConfig();
   if (cfg.displayMode === 'external' || !vmDisplay) {
     return { ok: true, wsUrl: '', config: cfg };
   }
@@ -699,14 +706,14 @@ handleSafe('vm:display-attach', (_e, attached) => {
 });
 handleSafe('vm:verify-disk-boot', async () => {
   if (!vm) return { ok: false, error: 'VM 관리자가 초기화되지 않았습니다.' };
-  const env = await vm.probeEnvironment();
+  const env = await requireVm().probeEnvironment();
   if (!env.disk?.diskExists) return { ok: false, error: '영구 가상 디스크(QCOW2)가 없습니다.' };
-  if (vm.isRunning()) {
+  if (requireVm().isRunning()) {
     return { ok: false, error: '먼저 현재 실행 중인 가상 머신을 정상 종료한 뒤 디스크 부팅 검증을 실행해 주세요.' };
   }
-  const res = await vm.start({ diskOnly: true });
+  const res = await requireVm().start({ diskOnly: true });
   let wsUrl = '';
-  const cfg = vm.getConfig();
+  const cfg = requireVm().getConfig();
   if (res.ok && cfg.displayMode !== 'external' && vmDisplay) {
     vmDisplay.updateVncPort(cfg.vncPort || 5901);
     const bridgeInfo = await vmDisplay.start();
@@ -714,28 +721,28 @@ handleSafe('vm:verify-disk-boot', async () => {
   }
   return { ...res, phase: res.ok ? 'running' : 'error', wsUrl, config: cfg };
 });
-handleSafe('vm:stop-graceful', () => vm.stopGraceful());
-handleSafe('vm:force-stop', () => vm.forceStop());
-handleSafe('vm:list-snapshots', () => vm.listSnapshots());
-handleSafe('vm:create-snapshot', (_e, name) => vm.createSnapshot(name));
-handleSafe('vm:restore-snapshot', (_e, tag) => vm.restoreSnapshot(tag));
-handleSafe('vm:delete-snapshot', (_e, tag) => vm.deleteSnapshot(tag));
-handleSafe('vm:backup-disk', (_e, label) => vm.backupDisk(label));
-handleSafe('vm:list-backups', () => vm.listBackups());
-handleSafe('vm:restore-backup', (_e, fileName) => vm.restoreBackup(fileName));
-handleSafe('vm:get-logs', () => vm.readRecentLogs());
+handleSafe('vm:stop-graceful', () => requireVm().stopGraceful());
+handleSafe('vm:force-stop', () => requireVm().forceStop());
+handleSafe('vm:list-snapshots', () => requireVm().listSnapshots());
+handleSafe('vm:create-snapshot', (_e, name) => requireVm().createSnapshot(name));
+handleSafe('vm:restore-snapshot', (_e, tag) => requireVm().restoreSnapshot(tag));
+handleSafe('vm:delete-snapshot', (_e, tag) => requireVm().deleteSnapshot(tag));
+handleSafe('vm:backup-disk', (_e, label) => requireVm().backupDisk(label));
+handleSafe('vm:list-backups', () => requireVm().listBackups());
+handleSafe('vm:restore-backup', (_e, fileName) => requireVm().restoreBackup(fileName));
+handleSafe('vm:get-logs', () => requireVm().readRecentLogs());
 
 
 
 // Standalone T-T OS ISO first-run provisioning IPC
-handleSafe('os:probe', () => osProv.probe());
-handleSafe('os:ensure-ready', () => runOsProvision());
-handleSafe('os:retry', () => (osProv.state.phase === 'needs-reboot' ? askOsReboot() : runOsProvision({ forceRetry: true, allowSetup: true })));
-handleSafe('os:open-distro', () => osProv.openDistro());
-handleSafe('os:launch-iso-test', () => osProv.launchIsoInQemu());
-handleSafe('os:stop-iso-test', () => osProv.stopIsoQemu());
-handleSafe('os:get-state', () => osProv.state);
-handleSafe('os:get-logs', () => osProv.readLogs());
+handleSafe('os:probe', () => isNativeGuest ? ({ phase: 'ready', isoReady: true, guestNative: true }) : osProv.probe());
+handleSafe('os:ensure-ready', () => isNativeGuest ? ({ ok: true, phase: 'ready', guestNative: true }) : runOsProvision());
+handleSafe('os:retry', () => isNativeGuest ? ({ ok: true, phase: 'ready', guestNative: true }) : (osProv.state.phase === 'needs-reboot' ? askOsReboot() : runOsProvision({ forceRetry: true, allowSetup: true })));
+handleSafe('os:open-distro', () => isNativeGuest ? ({ ok: false, error: 'T-T OS는 이미 Linux 내부에서 실행 중입니다.' }) : osProv.openDistro());
+handleSafe('os:launch-iso-test', () => isNativeGuest ? ({ ok: false, error: 'T-T OS 자체 실행 환경에서는 ISO 테스트 VM이 필요하지 않습니다.' }) : osProv.launchIsoInQemu());
+handleSafe('os:stop-iso-test', () => isNativeGuest ? ({ ok: true }) : osProv.stopIsoQemu());
+handleSafe('os:get-state', () => isNativeGuest ? ({ phase: 'ready', isoReady: true, guestNative: true }) : osProv.state);
+handleSafe('os:get-logs', () => isNativeGuest ? [] : osProv.readLogs());
 
 // T-T OS provisioning: native dialogs carry the two decisions Windows needs from the person.
 async function askOsReboot() {
@@ -771,24 +778,26 @@ app.whenReady().then(() => {
   db = new TTDatabase();
   backups = new BackupManager(db);
   const appDataRoot = ensureDirectories().root;
-  const vmRoot = getLocalVmRootDir(appDataRoot);
-  vm = new VmManager(vmRoot, (status) => {
-    try { mainWin?.webContents.send('vm:status', status); } catch {}
-  }, {
-    legacyAppDataRoot: appDataRoot,
-    onIsoProgress: (prog) => {
-      try { mainWin?.webContents.send('vm:iso-progress', prog); } catch {}
-    }
-  });
-  osProv = new OsProvisioner(vmRoot, {
-    projectRoot: app.isPackaged ? process.resourcesPath : path.join(__dirname, '..'),
-    onProgress: (st) => {
-      try { mainWin?.webContents.send('os:progress', st); } catch {}
-    }
-  });
-  vmDisplay = new VmDisplayBridge(vm.getConfig().vncPort || 5901, (disp) => {
-    try { mainWin?.webContents.send('vm:display-status', disp); } catch {}
-  });
+  if (!isNativeGuest) {
+    const vmRoot = getLocalVmRootDir(appDataRoot);
+    vm = new VmManager(vmRoot, (status) => {
+      try { mainWin?.webContents.send('vm:status', status); } catch {}
+    }, {
+      legacyAppDataRoot: appDataRoot,
+      onIsoProgress: (prog) => {
+        try { mainWin?.webContents.send('vm:iso-progress', prog); } catch {}
+      }
+    });
+    osProv = new OsProvisioner(vmRoot, {
+      projectRoot: app.isPackaged ? process.resourcesPath : path.join(__dirname, '..'),
+      onProgress: (st) => {
+        try { mainWin?.webContents.send('os:progress', st); } catch {}
+      }
+    });
+    vmDisplay = new VmDisplayBridge(requireVm().getConfig().vncPort || 5901, (disp) => {
+      try { mainWin?.webContents.send('vm:display-status', disp); } catch {}
+    });
+  }
   const packagesRoot = app.isPackaged
     ? path.join(process.resourcesPath, 'app-packages')
     : path.join(__dirname, '..', 'app-packages');
@@ -803,7 +812,7 @@ app.whenReady().then(() => {
     if (osProv && process.platform === 'win32' && process.env.TT_SKIP_AUTO_OS_PROVISION !== '1') {
       osProv.probe().then(async (report) => {
         // Also recognize an already-created T-T ISO in the previous vm/iso folder.
-        const existingVmIso = await vm.probeEnvironment();
+        const existingVmIso = await requireVm().probeEnvironment();
         if (!report?.iso?.valid && !existingVmIso?.iso?.valid) {
           runOsProvision().catch((err) => {
             osProv.log('ERROR', `Auto-provision failed: ${err?.message || err}`);
@@ -815,20 +824,20 @@ app.whenReady().then(() => {
     }
     if (!vm) return;
     try {
-      const env = await vm.probeEnvironment();
+      const env = await requireVm().probeEnvironment();
       mainWin?.webContents.send('vm:boot-state', { phase: 'probed', env });
       // One-click experience: auto-create persistent QCOW2 disk on first launch when QEMU is present
       if (env.qemuInstalled && !env.disk.diskExists) {
         mainWin?.webContents.send('vm:boot-state', { phase: 'creating-disk', env });
         try {
           await vm.createDisk({});
-          env.disk = vm.getDiskUsage();
+          env.disk = requireVm().getDiskUsage();
         } catch (diskErr) {
           mainWin?.webContents.send('vm:boot-state', { phase: 'needs-setup', env, error: diskErr.message });
           return;
         }
       }
-      const currentCfg = vm.getConfig();
+      const currentCfg = requireVm().getConfig();
       if (env.qemuInstalled && env.disk.diskExists && !env.iso?.valid) {
         mainWin?.webContents.send('vm:boot-state', {
           phase: 'needs-iso',
@@ -838,9 +847,9 @@ app.whenReady().then(() => {
         });
       } else if (env.qemuInstalled && env.disk.diskExists) {
         mainWin?.webContents.send('vm:boot-state', { phase: 'starting', env });
-        const res = await vm.start({});
+        const res = await requireVm().start({});
         let wsUrl = '';
-        const cfg = vm.getConfig();
+        const cfg = requireVm().getConfig();
         if (res.ok && cfg.displayMode !== 'external' && vmDisplay) {
           vmDisplay.updateVncPort(cfg.vncPort || 5901);
           const bridgeInfo = await vmDisplay.start();
