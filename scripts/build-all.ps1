@@ -122,6 +122,8 @@ if ($LASTEXITCODE -ne 0) {
     throw "Strict bundle verification failed with exit code $LASTEXITCODE"
 }
 
+$distDir = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $outputName = if ($Target -eq 'portable') { 'T-T Portable.exe' } else { 'T-T Setup.exe' }
 $outputExe = Join-Path $distDir $outputName
 $shaFile = "$outputExe.sha256"
