@@ -1,33 +1,39 @@
 #!/usr/bin/env bash
-# Reports whether T-T user files, downloads and settings are on the persistent VM disk.
-set -u
-STATUS_FILE="/run/tt-os-persistence-status.json"
-PERSISTENT="false"
-BACKING=""
-WARNING="T-T 사용자 홈 저장 디스크가 감지되지 않았습니다. 현재 세션의 다운로드·설정은 재부팅 후 사라질 수 있습니다."
+# Reports whether Casper mounted a persistent writable partition for the live OS.
+set -euo pipefail
 
-SOURCE="$(findmnt -n -o SOURCE --target /home/tt 2>/dev/null || true)"
-if [[ -n "$SOURCE" ]]; then
-  LABEL="$(blkid -s LABEL -o value "$SOURCE" 2>/dev/null || true)"
-  if [[ "$LABEL" == "TT-HOME" ]]; then
-    PERSISTENT="true"
-    BACKING="$SOURCE"
-    WARNING=""
-  fi
+STATUS_FILE="/run/tt-os-persistence-status.json"
+PERSIST_SOURCE="$(findmnt -rn -o SOURCE,TARGET 2>/dev/null | awk '$2 == "/cow" { print $1; exit }')"
+PERSIST_SOURCE="${PERSIST_SOURCE%%\[*}"
+PERSIST_LABEL=""
+if [[ -n "$PERSIST_SOURCE" ]]; then
+  PERSIST_LABEL="$(blkid -s LABEL -o value "$PERSIST_SOURCE" 2>/dev/null || true)"
 fi
 
+PERSISTENT="false"
+BACKING=""
+WARNING="저장용 writable 파티션이 없습니다. USB를 영속 저장 방식으로 만들거나 writable 파티션을 준비해야 변경 내용이 재부팅 후에도 남습니다."
+case "$PERSIST_LABEL" in
+  writable|casper-rw)
+    PERSISTENT="true"
+    BACKING="$PERSIST_SOURCE"
+    WARNING=""
+    ;;
+esac
+
 mkdir -p /run
+SAFE_BACKING="$(printf '%s' "$BACKING" | tr -cd '[:alnum:]_./:-')"
 cat > "$STATUS_FILE" << JSON
 {
   "persistent": $PERSISTENT,
-  "backing": "$BACKING",
+  "backing": "$SAFE_BACKING",
   "checkedAt": "$(date -Is)",
   "warning": "$WARNING"
 }
 JSON
 
 if [[ "$PERSISTENT" == "true" ]]; then
-  echo "[PERSISTENCE] Active (T-T home on $BACKING)"
+  echo "[PERSISTENCE] Active (Casper overlay on $BACKING)"
 else
   echo "[PERSISTENCE] VOLATILE MODE - $WARNING"
 fi
