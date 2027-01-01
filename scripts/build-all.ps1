@@ -153,6 +153,8 @@ $packedTtSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\t
 $packedTtResolution = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\tt-os-set-resolution.sh'
 $packedLightdmConfig = Join-Path $packedResources 'tt-os-iso\overlay\etc\lightdm\lightdm.conf.d\50-tt-autologin.conf'
 $packedTtDesktopSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\xsessions\tt-kiosk.desktop'
+$packedTtPlymouthTheme = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\plymouth\themes\tt\tt.plymouth'
+$packedTtPlymouthScript = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\plymouth\themes\tt\tt.script'
 
 foreach ($requiredFile in @(
     $packedAppManifest,
@@ -167,7 +169,9 @@ foreach ($requiredFile in @(
     $packedTtSession,
     $packedTtResolution,
     $packedLightdmConfig,
-    $packedTtDesktopSession
+    $packedTtDesktopSession,
+    $packedTtPlymouthTheme,
+    $packedTtPlymouthScript
 )) {
     if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
         throw "Required packaged file is missing: $requiredFile"
