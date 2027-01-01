@@ -240,5 +240,5 @@ Write-Host "SHA256: $sha256"
 Write-Host "Checksum: $shaFile"
 Write-Host "Build target: Windows $Target"
 Write-Host 'T-T OS ISO: prebuilt by GitHub Linux runner and embedded in the portable package'
-Write-Host 'WSL: not required on the user's Windows PC'
+Write-Host "WSL: not required on the user's Windows PC"
 Write-Host '======================================================'
