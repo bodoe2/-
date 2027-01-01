@@ -2814,17 +2814,17 @@ const apps = {
     );
     const dlSetBox = E('div', { className: 'group-box' },
       E('div', { className: 'group-title' }, '다운로드 기본 위치'),
-      E('div', { style: 'font-size:11px;color:#8b4c6b;margin-bottom:4px', textContent: '기본값: %USERPROFILE%\\Downloads (T-T 하위 폴더 없음)' }),
+      E('div', { style: 'font-size:11px;color:#8b4c6b;margin-bottom:4px', textContent: navigator.platform?.toLowerCase().includes('linux') ? '기본값: T-T OS 내부 ~/Downloads' : '기본값: %USERPROFILE%\\Downloads (T-T 하위 폴더 없음)' }),
       E('div', { className: 'row' },
         B('다운로드 폴더 변경', async () => {
-          if (!window.electronAPI?.downloads?.pickDir) return toast('Windows Electron 앱에서 변경할 수 있습니다.');
+          if (!window.electronAPI?.downloads?.pickDir) return toast('T-T OS 내부에서 다운로드 폴더를 변경할 수 있습니다.');
           const d = await window.electronAPI.downloads.pickDir();
           if (d) toast(`다운로드 위치 변경: ${d}`);
         }),
         B('다운로드 폴더 열기', () => window.electronAPI?.downloads?.openFolder?.())
       )
     );
-    const displayInfoEl = E('div', { style: 'font-size:11px;color:#8b4c6b;margin-bottom:4px', textContent: `현재 창 배율: ${Math.round((window.devicePixelRatio || 1) * 100)}% · 모니터 하드웨어 해상도는 Windows 설정에서 변경 필요` });
+    const displayInfoEl = E('div', { style: 'font-size:11px;color:#8b4c6b;margin-bottom:4px', textContent: navigator.platform?.toLowerCase().includes('linux') ? `현재 창 배율: ${Math.round((window.devicePixelRatio || 1) * 100)}% · T-T OS 디스플레이 설정` : `현재 창 배율: ${Math.round((window.devicePixelRatio || 1) * 100)}% · 모니터 하드웨어 해상도는 Windows 설정에서 변경 필요` });
     if (window.electronAPI?.display?.getInfo) {
       window.electronAPI.display.getInfo().then(info => {
         displayInfoEl.textContent = `주 모니터: ${info.width}×${info.height} (배율 ${Math.round(info.scaleFactor * 100)}%) · ${info.note}`;
@@ -3123,7 +3123,7 @@ const apps = {
     const renderDownloads = async () => {
       dlPanel.innerHTML = '';
       dlPanel.append(E('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:4px' },
-        E('strong', { textContent: '다운로드 관리자 (%USERPROFILE%\\Downloads)' }),
+        E('strong', { textContent: navigator.platform?.toLowerCase().includes('linux') ? '다운로드 관리자 (T-T OS · ~/Downloads)' : '다운로드 관리자 (%USERPROFILE%\\Downloads)' }),
         B('폴더 열기', () => window.electronAPI?.downloads?.openFolder?.())
       ));
       let items = [...dlStateMap.values()];
