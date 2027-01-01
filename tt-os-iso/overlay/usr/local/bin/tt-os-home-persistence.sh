@@ -49,11 +49,11 @@ fi
 mount "$PART" /mnt/tt-home
 if [[ ! -f /mnt/tt-home/.tt-home-persistence ]]; then
   cp -a "$USER_HOME/." /mnt/tt-home/
+  chown -R tt:tt /mnt/tt-home
   touch /mnt/tt-home/.tt-home-persistence
   sync
 fi
 umount /mnt/tt-home
 mount "$PART" "$USER_HOME"
-chown -R tt:tt "$USER_HOME"
 chmod 700 "$USER_HOME"
 echo "[PERSISTENCE] T-T home is persistent on $PART."
