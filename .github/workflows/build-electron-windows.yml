@@ -26,20 +26,23 @@ jobs:
         with:
           node-version: 24
 
-      - name: Download and verify the existing T-T OS ISO release
+      - name: Download and verify the latest T-T OS ISO release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          ISO_TAG: tt-os-image-${{ hashFiles('tt-os-iso/build-tt-iso.sh', 'tt-os-iso/overlay/**', 'app/**', 'app-packages/**', 'electron/**', 'build/**', 'package.json') }}
         run: |
           $ErrorActionPreference = 'Stop'
           $isoDir = Join-Path $env:GITHUB_WORKSPACE 'tt-os-iso\prebuilt'
           New-Item -ItemType Directory -Force -Path $isoDir | Out-Null
 
-          Write-Host "Downloading verified T-T OS ISO release: $env:ISO_TAG"
-          & gh release download $env:ISO_TAG --repo $env:GITHUB_REPOSITORY --dir $isoDir
+          $releaseTag = & gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($releaseTag)) {
+            throw 'No published T-T OS ISO release was found. Build and publish the ISO before packaging the portable app.'
+          }
+          Write-Host "Downloading latest T-T OS ISO release: $releaseTag"
+          & gh release download $releaseTag --repo $env:GITHUB_REPOSITORY --dir $isoDir
           if ($LASTEXITCODE -ne 0) {
-            throw "Could not download T-T OS ISO release '$env:ISO_TAG'. Build/publish the ISO before packaging the portable app."
+            throw "Could not download T-T OS ISO release '$releaseTag'."
           }
 
           $iso = Join-Path $isoDir 'T-T-OS-x64.iso'
