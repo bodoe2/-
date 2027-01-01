@@ -1251,11 +1251,11 @@ input, select, textarea {
 #vm-sys-pill.error { background: #ffe3e3; border-color: #c94a4a; color: #8a2323; }
 #vm-sys-pill.stopping { background: #fff5d6; border-color: #d6a637; color: #7a5812; }
 #vm-guest-screen {
-  position: relative; inset: auto; z-index: auto;
+  position: fixed; inset: 0; z-index: 2147483000;
   display: flex; flex-direction: column;
-  width: 100%; height: 100%; min-height: 170px; max-height: 100%;
-  flex: 1 1 auto; overflow: hidden; contain: layout paint size;
-  background: #100b0f; border: 1px solid #d995b3; border-radius: 3px;
+  width: 100vw; height: 100vh; min-width: 0; min-height: 0; max-height: none;
+  flex: none; overflow: hidden; contain: layout paint size;
+  background: #000; border: 0; border-radius: 0; margin: 0; padding: 0;
 }
 #vm-guest-screen[hidden] { display: none !important; }
 /* Plain guest viewport: keep all noVNC toolbar/status chrome out of the desktop. */
@@ -1686,8 +1686,8 @@ function setActiveWin(w, tab) {
       window.electronAPI.browser.hideAll().catch(() => {});
     }
   }
-  // Attach the guest display only while its owning Virtual PC window is active.
-  window.__TT_VM_WINDOW_ACTIVE?.(Boolean(w && !w.hidden && w.dataset.app === 'Virtual PC'));
+  // While the guest OS is running it owns the full display, independent of host app windows.
+  window.__TT_VM_WINDOW_ACTIVE?.(Boolean(vmRunning && currentWsUrl));
 }
 
 const SINGLE_INSTANCE_APPS = new Set(['Internet', 'My Files', 'Control Panel', 'App Store', 'Media Player', 'Calculator', 'Windows Apps', 'Terminal']);
@@ -6362,7 +6362,8 @@ class OptimizedRfbClient {
   const MAX_RECONNECT = 12;
 
   const enterGuestPresentation = () => {
-    // Guest output is embedded in the Virtual PC window; never take over the T-T desktop.
+    // The guest is the desktop now: cover the host shell with a borderless full-screen surface.
+    window.electronAPI?.browser?.hideAll?.().catch(() => {});
     setTimeout(applyCanvasFit, 80);
     return Promise.resolve();
   };
@@ -6373,9 +6374,8 @@ class OptimizedRfbClient {
   };
 
   const revealGuestScreen = () => {
-    const slot = document.querySelector('.win[data-app="Virtual PC"] .tt-vm-display-slot');
-    if (!guestScreen || !slot || !vmWindowActive) return false;
-    if (guestScreen.parentElement !== slot) slot.append(guestScreen);
+    if (!guestScreen || !vmWindowActive) return false;
+    if (guestScreen.parentElement !== document.body) document.body.append(guestScreen);
     guestScreen.hidden = false;
     enterGuestPresentation();
     requestAnimationFrame(() => { applyCanvasFit(); rfb?.setFit?.(true); });
@@ -6539,7 +6539,7 @@ class OptimizedRfbClient {
   const connectDisplay = async (wsUrl) => {
     if (!wsUrl) return;
     currentWsUrl = wsUrl;
-    if (!vmWindowActive) return;
+    if (!vmWindowActive) vmWindowActive = true;
     if (!revealGuestScreen()) return;
     intentionalClose = false;
     try {
@@ -6752,18 +6752,24 @@ class OptimizedRfbClient {
       } else if (st.state === 'stopping') {
         intentionalClose = true;
         vmRunning = false;
+        currentWsUrl = '';
         clearTimeout(reconnectTimer);
+        setVmWindowActive(false);
         updatePill('stopping', '● 저장/종료 중');
         showBootOverlay({ title: 'T-T 안전 종료 중', sub: st.message || '가상 OS 데이터를 영구 디스크에 기록하고 있습니다…', pct: 90 });
       } else if (st.state === 'error') {
         vmRunning = false;
+        currentWsUrl = '';
         clearTimeout(reconnectTimer);
+        setVmWindowActive(false);
         concealGuestScreen();
         updatePill('error', '● 오류');
         if (st.lastError) handleBootProblem(st.lastError, null);
       } else {
         vmRunning = false;
+        currentWsUrl = '';
         clearTimeout(reconnectTimer);
+        setVmWindowActive(false);
         rfb?.close();
         concealGuestScreen();
         updatePill('', '● VM 중지됨');
