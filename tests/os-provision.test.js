@@ -135,6 +135,9 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   const desktop = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'xsessions', 'tt-kiosk.desktop'), 'utf8');
   const splash = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'plymouth', 'themes', 'tt', 'tt.script'), 'utf8');
   const splashTheme = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'plymouth', 'themes', 'tt', 'tt.plymouth'), 'utf8');
+  const persistence = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-home-persistence.sh'), 'utf8');
+  const persistenceUnit = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'etc', 'systemd', 'system', 'tt-os-home-persistence.service'), 'utf8');
+  const persistenceCheck = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-check-persistence.sh'), 'utf8');
 
   assert.match(builder, /lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner/);
   assert.ok(builder.includes('getty@tty1.service'));
@@ -150,6 +153,12 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(splash, /Window.SetBackgroundTopColor/);
   assert.match(splash, /Image.Text\("T-T"/);
   assert.match(splashTheme, /ModuleName=script/);
+  assert.match(builder, /parted/);
+  assert.match(builder, /tt-os-home-persistence\.service/);
+  assert.match(persistence, /TT-HOME/);
+  assert.match(persistence, /mount \"\$PART\" \"\$USER_HOME\"/);
+  assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
+  assert.match(persistenceCheck, /TT-HOME/);
 });
 
 
