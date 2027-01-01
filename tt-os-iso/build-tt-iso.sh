@@ -144,7 +144,7 @@ chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
 echo "[5/7] 커널·GUI·Electron 라이브러리·한글 폰트·오디오·네트워크 설치 중..."
 PACKAGES=(
   linux-image-generic casper initramfs-tools systemd-sysv libpam-systemd dbus-user-session udev
-  xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit openbox dbus-x11 unclutter x11-xserver-utils xterm
+  xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit openbox dbus-x11 unclutter x11-xserver-utils x11-utils xterm
   lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner
   network-manager wpasupplicant pipewire pipewire-pulse wireplumber alsa-utils
   fonts-noto-cjk fonts-noto-color-emoji locales
