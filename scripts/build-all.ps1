@@ -198,7 +198,7 @@ if ($packedVersion -ne '2027.01.01-gui9') {
     throw "Packaged T-T OS ISO version mismatch: $packedVersion"
 }
 $isoHash = (Get-FileHash -LiteralPath $packedIso -Algorithm SHA256).Hash.ToLowerInvariant()
-$expectedIsoHash = ((Get-Content -LiteralPath $packedIsoSha -Raw).Trim() -split '\\s+')[0].ToLowerInvariant()
+$expectedIsoHash = ((Get-Content -LiteralPath $packedIsoSha -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
 if ($isoHash -ne $expectedIsoHash) {
     throw 'Packaged T-T OS ISO SHA256 verification failed.'
 }
