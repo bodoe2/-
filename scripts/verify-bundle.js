@@ -71,6 +71,19 @@ const checks = [
     }
   },
   {
+    name: 'Prebuilt, version-pinned T-T OS ISO shipped for WSL-free setup',
+    ok: () => {
+      const dir = path.join(root, 'tt-os-iso', 'prebuilt');
+      const iso = path.join(dir, 'T-T-OS-x64.iso');
+      const sha = path.join(dir, 'T-T-OS-x64.iso.sha256');
+      const version = path.join(dir, 'T-T-OS-x64.iso.build-version');
+      if (![iso, sha, version].every(f => fs.existsSync(f))) return false;
+      const marker = fs.readFileSync(version, 'utf8').trim();
+      const expected = require(path.join(root, 'electron', 'osProvisioner.js')).REQUIRED_TT_OS_BUILD_VERSION;
+      return marker === expected && fs.statSync(iso).size >= 200 * 1024 * 1024;
+    }
+  },
+  {
     name: 'GPLv2 / Third-Party Notice (THIRD_PARTY_NOTICES.md)',
     ok: () => fs.existsSync(path.join(root, 'THIRD_PARTY_NOTICES.md'))
   },
