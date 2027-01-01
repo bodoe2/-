@@ -1,4 +1,4 @@
-name: Build T-T Setup.exe with prebuilt T-T OS ISO
+name: Build T-T Portable.exe with prebuilt T-T OS ISO
 
 on:
   workflow_dispatch:
@@ -62,16 +62,16 @@ jobs:
         with:
           node-version: 24
 
-      - name: Build T-T Setup.exe with embedded ISO
+      - name: Build T-T Portable.exe with embedded ISO
         shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1 -Target portable
 
-      - name: Upload T-T Setup.exe and checksum
+      - name: Upload T-T Portable.exe and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: T-T-Setup-Windows-Installer
+          name: T-T-Portable-Windows
           path: |
-            dist/T-T Setup.exe
-            dist/T-T Setup.exe.sha256
+            dist/T-T Portable.exe
+            dist/T-T Portable.exe.sha256
           if-no-files-found: error
           retention-days: 14
