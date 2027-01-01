@@ -67,7 +67,26 @@ $isoBuilderText = [System.IO.File]::ReadAllText($isoBuilder)
 if ($isoBuilderText.Contains("`r")) {
     throw 'tt-os-iso/build-tt-iso.sh must use LF line endings. The ISO will not be built during this installer build.'
 }
-Write-Host '[OK] Runtime ISO builder exists and uses LF line endings. No ISO build will be run now.'
+$gitBash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+if (-not (Test-Path -LiteralPath $gitBash -PathType Leaf)) {
+    throw "Git Bash is required to syntax-check the T-T OS boot scripts: $gitBash"
+}
+$bootScripts = @(
+    $isoBuilder,
+    (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-session.sh'),
+    (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-set-resolution.sh'),
+    (Join-Path $root 'tt-os-iso\overlay\usr\local\bin\tt-os-launch.sh')
+)
+foreach ($bootScript in $bootScripts) {
+    if (-not (Test-Path -LiteralPath $bootScript -PathType Leaf)) {
+        throw "Required T-T OS boot script is missing: $bootScript"
+    }
+    & $gitBash -n $bootScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Bash syntax check failed: $bootScript"
+    }
+}
+Write-Host '[OK] T-T OS boot scripts pass Bash syntax validation. ISO build remains deferred to first-run provisioning.'
 
 $currentStep = '[4/7] Bundle noVNC for offline use'
 Write-Host "--- $currentStep ---"
