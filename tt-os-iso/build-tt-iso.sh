@@ -37,7 +37,7 @@ if ! flock -n 9; then
   echo "이미 실행 중인 빌드가 끝나기를 기다립니다..."
   flock 9
   if [[ -f "$ISO_OUT" && -f "$SHA_OUT" && -f "$ISO_OUT.build-version" ]] \
-    && grep -Fxq '2027.01.01-gui9' "$ISO_OUT.build-version" \
+    && grep -Fxq '2027.01.02-iso10' "$ISO_OUT.build-version" \
     && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
 fi
 for m in dev/pts dev proc sys; do umount -l "$BUILD_DIR/rootfs/$m" 2>/dev/null || true; done
@@ -151,7 +151,7 @@ PACKAGES=(
   libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
   libdbus-1-3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 libglib2.0-0t64
   xdg-utils libatspi2.0-0t64 libdrm2 libgbm1 libasound2t64 libxkbfile1 libsecret-1-0
-  sudo util-linux e2fsprogs parted file
+  sudo util-linux e2fsprogs file
 )
 chroot "$ROOTFS" apt-get update -qq
 chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${PACKAGES[@]}"
@@ -274,7 +274,7 @@ rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
 grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V53
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
-printf '%s\n' '2027.01.01-gui9' > "$ISO_OUT.build-version"
+printf '%s\n' '2027.01.02-iso10' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
