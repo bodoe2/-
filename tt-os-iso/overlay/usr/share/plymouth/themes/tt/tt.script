@@ -1,0 +1,25 @@
+# T-T OS boot splash: a quiet vintage-pink screen, not Ubuntu branding.
+Window.SetBackgroundTopColor(1.0, 0.94, 0.97);
+Window.SetBackgroundBottomColor(1.0, 0.98, 0.99);
+
+logo_image = Image.Text("T-T", 0.45, 0.17, 0.30, 1.0, "Sans Bold 72");
+logo_sprite = Sprite(logo_image);
+logo_sprite.SetZ(100);
+logo_sprite.SetX(Window.GetWidth() / 2 - logo_image.GetWidth() / 2);
+logo_sprite.SetY(Window.GetHeight() / 2 - logo_image.GetHeight() / 2 - 18);
+
+subtitle_image = Image.Text("Starting your desktop", 0.66, 0.36, 0.48, 1.0, "Sans 14");
+subtitle_sprite = Sprite(subtitle_image);
+subtitle_sprite.SetZ(101);
+subtitle_sprite.SetX(Window.GetWidth() / 2 - subtitle_image.GetWidth() / 2);
+subtitle_sprite.SetY(Window.GetHeight() / 2 + logo_image.GetHeight() / 2 + 10);
+
+fun refresh_callback()
+{
+  logo_sprite.SetX(Window.GetWidth() / 2 - logo_image.GetWidth() / 2);
+  logo_sprite.SetY(Window.GetHeight() / 2 - logo_image.GetHeight() / 2 - 18);
+  subtitle_sprite.SetX(Window.GetWidth() / 2 - subtitle_image.GetWidth() / 2);
+  subtitle_sprite.SetY(Window.GetHeight() / 2 + logo_image.GetHeight() / 2 + 10);
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
