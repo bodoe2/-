@@ -63,7 +63,9 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ttos-'));
 const prov = (root, m, seen, opts) => new OsProvisioner(root, {
-  platform: 'win32', wslSetup: m.setup, spawnFn: fakeSpawn(seen, opts), projectRoot: path.join(__dirname, '..')
+  platform: 'win32', wslSetup: m.setup, spawnFn: fakeSpawn(seen, opts), projectRoot: path.join(__dirname, '..'),
+  // These tests cover the legacy WSL fallback; isolate them from the CI-downloaded bundled ISO.
+  bundledIsoDir: path.join(root, 'no-bundled-iso')
 });
 const run = (p, extra = {}) => p.ensureIsoBuiltOnce({ minIsoBytes: 1, ...extra });
 
@@ -160,7 +162,7 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(builder, /parted/);
   assert.match(builder, /tt-os-home-persistence\.service/);
   assert.match(persistence, /TT-HOME/);
-  assert.match(persistence, /mount \"\$PART\" \"\$USER_HOME\"/);
+  assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
   assert.match(persistenceCheck, /TT-HOME/);
 });
@@ -277,7 +279,7 @@ test('Windows setup imports the verified bundled ISO without invoking WSL', asyn
     spawnFn: fakeSpawn([])
   });
   const imported = await p.installBundledIsoIfAvailable();
-  assert.equal(imported.ok, true);
+  assert.equal(imported.ok, true, imported.reason || 'bundled ISO must verify and import');
   assert.equal(fs.existsSync(p.dirs.isoPath), true);
   assert.equal(fs.readFileSync(`${p.dirs.isoPath}.build-version`, 'utf8').trim(), '2027.01.01-gui9');
   assert.equal(m.calls.length, 0, 'bundled ISO import must not call wsl.exe');
@@ -296,7 +298,7 @@ test('ISO contains the complete existing T-T desktop application and persistent 
   for (const source of ['app', 'app-packages', 'electron', 'build']) {
     assert.match(builder, new RegExp('cp -r "\\$SRC_ROOT/' + source + '" "\\$APP_STAGE/"'));
   }
-  assert.match(builder, /cp "\\$SRC_ROOT\/package\.json" "\\$APP_STAGE\//);
+  assert.match(builder, /cp "\$SRC_ROOT\/package\.json" "\$APP_STAGE\/"/);
   assert.match(builder, /cp -a "\\$APP_STAGE" "\\$ROOTFS\/opt\/tt-os"/);
   assert.match(builder, /node_modules\/electron\/dist\/electron/);
   assert.match(builder, /better-sqlite3\/prebuilds\/linux-x64\.node/);
@@ -315,7 +317,7 @@ test('ISO contains the complete existing T-T desktop application and persistent 
   assert.match(args[driveIndex + 1], /file=T-T\/vm\/disks\/tt-windows\.qcow2,format=qcow2/);
   assert.ok(!args.includes('-snapshot'), 'persistent disk must never use QEMU snapshot mode');
   assert.match(persistence, /mkfs\.ext4 -F -L TT-HOME/);
-  assert.match(persistence, /mount "\\$PART" "\\$USER_HOME"/);
+  assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
   assert.match(persistence, /\.tt-home-persistence/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
 });
