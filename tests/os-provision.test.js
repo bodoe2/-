@@ -140,6 +140,8 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(builder, /set timeout=0/);
   assert.match(session, /exec openbox-session/);
   assert.match(resolution, /1920x1080/);
+  assert.match(resolution, /--primary/);
+  assert.match(resolution, /--off/);
   assert.match(launcher, /TT_OS_KIOSK=1/);
   assert.match(lightdm, /autologin-session=tt-kiosk/);
   assert.ok(desktop.includes('Exec=/usr/local/bin/tt-os-session.sh'));
@@ -147,4 +149,22 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(splash, /Window.SetBackgroundTopColor/);
   assert.match(splash, /Image.Text\("T-T"/);
   assert.match(splashTheme, /ModuleName=script/);
+});
+
+
+test('VM display stream is attached only inside the Virtual PC window', () => {
+  const root = path.join(__dirname, '..');
+  const bridge = fs.readFileSync(path.join(root, 'electron', 'vmDisplayBridge.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(root, 'electron', 'preload.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'app', 'index.html'), 'utf8');
+
+  assert.match(bridge, /displayAttached = false/);
+  assert.match(bridge, /if \(!this\.displayAttached\)/);
+  assert.match(bridge, /setDisplayAttached\(attached\)/);
+  assert.match(main, /vm:display-attach/);
+  assert.match(preload, /attachDisplay: \(attached\)/);
+  assert.match(html, /tt-vm-display-slot/);
+  assert.match(html, /__TT_VM_WINDOW_ACTIVE/);
+  assert.match(html, /#vm-guest-bar[^}]*display:\s*none\s*!important/s);
 });
