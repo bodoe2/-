@@ -1,4 +1,4 @@
-name: Build T-T Setup.exe (Windows Installer Only)
+name: Build T-T Setup.exe with prebuilt T-T OS ISO
 
 on:
   workflow_dispatch:
@@ -10,19 +10,59 @@ permissions:
   contents: read
 
 jobs:
+  build-iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build standalone T-T OS ISO on GitHub Linux runner
+        shell: bash
+        run: |
+          mkdir -p dist
+          sudo env TT_OS_OUT_DIR="$GITHUB_WORKSPACE/dist" bash tt-os-iso/build-tt-iso.sh
+
+      - name: Verify ISO, checksum and build marker
+        shell: bash
+        run: |
+          test -s dist/T-T-OS-x64.iso
+          test -s dist/T-T-OS-x64.iso.sha256
+          test "$(cat dist/T-T-OS-x64.iso.build-version)" = "2027.01.01-gui9"
+          (cd dist && sha256sum -c T-T-OS-x64.iso.sha256)
+          test "$(stat -c%s dist/T-T-OS-x64.iso)" -ge 209715200
+
+      - name: Upload prebuilt T-T OS ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: tt-os-prebuilt-iso
+          path: |
+            dist/T-T-OS-x64.iso
+            dist/T-T-OS-x64.iso.sha256
+            dist/T-T-OS-x64.iso.build-version
+          if-no-files-found: error
+          retention-days: 1
+
   build-windows:
+    needs: build-iso
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Download prebuilt T-T OS ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: tt-os-prebuilt-iso
+          path: tt-os-iso/prebuilt
+
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Build T-T Setup.exe only
+      - name: Build T-T Setup.exe with embedded ISO
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-all.ps1
 
