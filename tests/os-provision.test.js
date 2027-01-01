@@ -324,6 +324,6 @@ test('ISO contains the complete existing T-T desktop application and persistent 
   assert.ok(!args.includes('-snapshot'), 'persistent disk must never use QEMU snapshot mode');
   assert.match(persistence, /mkfs\.ext4 -F -L TT-HOME/);
   assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
-  assert.match(persistence, /\.tt-home-persistence/);
+  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|\\/dev\\/vda|\\/dev\\/sda/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
 });
