@@ -10,7 +10,7 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const strict = process.argv.includes('--strict');
 const modeArg = process.argv.find(a => a.startsWith('--mode='));
-const mode = modeArg ? modeArg.split('=')[1] : 'windows'; // windows | linux
+const mode = modeArg ? modeArg.split('=')[1] : 'windows'; // windows | portable | installer | linux
 
 const checks = [
   {
@@ -88,7 +88,7 @@ const checks = [
     ok: () => fs.existsSync(path.join(root, 'THIRD_PARTY_NOTICES.md'))
   },
   {
-    scope: 'windows',
+    scope: 'installer',
     name: 'NSIS %LOCALAPPDATA% data-preservation hook (build/installer.nsh)',
     ok: () => {
       const p = path.join(root, 'build', 'installer.nsh');
@@ -164,7 +164,7 @@ const checks = [
     }
   },
   {
-    scope: 'windows',
+    scope: 'installer',
     name: 'deleteAppDataOnUninstall === false (package.json)',
     ok: () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -181,7 +181,7 @@ const checks = [
 ];
 
 let failed = 0;
-const activeChecks = checks.filter(c => !c.scope || c.scope === mode);
+const activeChecks = checks.filter(c => !c.scope || c.scope === mode || (mode === 'portable' && c.scope === 'windows') || (mode === 'installer' && c.scope === 'windows'));
 console.log(`=== T-T 자동 빌드 검증 (${mode.toUpperCase()} / ${strict ? 'STRICT' : 'REPORT'}) ===`);
 for (const c of activeChecks) {
   let pass = false;
