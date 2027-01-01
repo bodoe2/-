@@ -642,7 +642,7 @@ handleSafe('vm:pick-iso', async () => {
   for (const defaultIso of candidates) {
     const defaultCheck = verifyIsoArtifact(defaultIso, `${defaultIso}.sha256`, { checkHash: false });
     if (defaultCheck.valid) {
-      const config = vm.updateConfig({ isoPath: defaultIso, osInstalled: false, installState: 'none' });
+      const config = requireVm().updateConfig({ isoPath: defaultIso, osInstalled: false, installState: 'none' });
       return { ok: true, isoPath: defaultIso, defaultSelected: true, config };
     }
   }
@@ -655,7 +655,7 @@ handleSafe('vm:pick-iso', async () => {
   const selected = res.filePaths[0];
   const check = verifyIsoArtifact(selected, '', { checkHash: false });
   if (!check.valid) return { ok: false, error: `선택한 ISO를 사용할 수 없습니다: ${check.reason}` };
-  const config = vm.updateConfig({ isoPath: selected, osInstalled: false, installState: 'none' });
+  const config = requireVm().updateConfig({ isoPath: selected, osInstalled: false, installState: 'none' });
   return { ok: true, isoPath: selected, config };
 });
 handleSafe('vm:pick-shared-folder', async () => {
@@ -665,7 +665,7 @@ handleSafe('vm:pick-shared-folder', async () => {
   });
   if (res.canceled || !res.filePaths.length) return null;
   const sharedFolderPath = res.filePaths[0];
-  vm.updateConfig({ sharedFolderEnabled: true, sharedFolderPath });
+  requireVm().updateConfig({ sharedFolderEnabled: true, sharedFolderPath });
   return sharedFolderPath;
 });
 handleSafe('vm:create-disk', (_e, opts) => requireVm().createDisk(opts || {}));
@@ -701,8 +701,18 @@ handleSafe('vm:reconnect-display', async () => {
   return { ok: true, wsUrl: bridgeInfo.wsUrl, alreadyRunning: true, config: cfg };
 });
 handleSafe('vm:display-attach', (_e, attached) => {
-  if (!vmDisplay) return { ok: false, error: 'VM 디스플레이 브리지가 준비되지 않았습니다.' };
-  return { ok: true, attached: vmDisplay.setDisplayAttached(Boolean(attached)) };
+  if (!vmDisplay || !mainWin) return { ok: false, error: 'VM 디스플레이 브리지가 준비되지 않았습니다.' };
+  const next = Boolean(attached);
+  const result = vmDisplay.setDisplayAttached(next);
+  if (next) {
+    mainWin.setMenuBarVisibility(false);
+    mainWin.setKiosk(true);
+    mainWin.setFullScreen(true);
+  } else {
+    mainWin.setKiosk(false);
+    mainWin.setFullScreen(false);
+  }
+  return { ok: true, attached: result, fullscreen: next };
 });
 handleSafe('vm:verify-disk-boot', async () => {
   if (!vm) return { ok: false, error: 'VM 관리자가 초기화되지 않았습니다.' };
@@ -830,7 +840,7 @@ app.whenReady().then(() => {
       if (env.qemuInstalled && !env.disk.diskExists) {
         mainWin?.webContents.send('vm:boot-state', { phase: 'creating-disk', env });
         try {
-          await vm.createDisk({});
+          await requireVm().createDisk({});
           env.disk = requireVm().getDiskUsage();
         } catch (diskErr) {
           mainWin?.webContents.send('vm:boot-state', { phase: 'needs-setup', env, error: diskErr.message });
