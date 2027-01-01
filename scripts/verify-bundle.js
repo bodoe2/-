@@ -113,7 +113,8 @@ const checks = [
     ok: () => {
       const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
       const vm = fs.readFileSync(path.join(root, 'electron', 'vmManager.js'), 'utf8');
-      const startsDiskOnly = /(?:\\bvm|requireVm\\(\\))\\.start\\s*\\(\\s*\\{\\s*diskOnly\\s*:\\s*true\\s*\\}\\s*\\)/.test(main);
+      const startsDiskOnly = main.includes('requireVm().start({ diskOnly: true })')
+        || main.includes('vm.start({ diskOnly: true })');
       const verifyHandler = main.includes("handleSafe('vm:verify-disk-boot'")
         && startsDiskOnly;
       const qmpVerification = vm.includes("sendQmpCommand(activeCfg.qmpPort, 'query-status'")
