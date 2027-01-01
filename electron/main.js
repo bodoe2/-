@@ -8,6 +8,7 @@ const { TTDatabase } = require('./database');
 const { AppStoreManager } = require('./appStore');
 const { BackupManager } = require('./backupManager');
 const { BrowserManager } = require('./browserManager');
+const { launchGuestFile } = require('./guestFileLauncher');
 const winBridge = require('./windowsBridge');
 const explorerFs = require('./explorerFs');
 const { VmManager } = require('./vmManager');
@@ -40,6 +41,18 @@ function handleSafe(channel, fn) {
     assertTrustedSender(event);
     return fn(event, ...args);
   });
+}
+
+function openNativeFile(targetPath, confirmed = false) {
+  const guestLaunch = launchGuestFile(targetPath, { confirmed });
+  if (guestLaunch.handled) return guestLaunch;
+  const ext = path.extname(targetPath).toLowerCase();
+  if ((ext === '.exe' || ext === '.msi') && process.platform === 'win32') {
+    return winBridge.launchProgram(targetPath, Boolean(confirmed));
+  }
+  return shell.openPath(targetPath).then(err =>
+    err ? { ok: false, error: err } : { ok: true, path: targetPath }
+  );
 }
 
 function createWindow() {
@@ -279,13 +292,9 @@ handleSafe('files:open-real', async (_e, { area, name, confirmed }) => {
   if (!fs.existsSync(target)) return { ok: false, error: '파일을 찾을 수 없습니다.' };
   const ext = path.extname(target).toLowerCase();
   if (ext === '.rar') {
-    return { ok: false, error: 'RAR 압축 해제는 별도 압축 프로그램(예: 7-Zip/반디집)이 필요합니다.' };
+    return { ok: false, error: 'RAR 압축 해제는 별도 압축 프로그램이 필요합니다.' };
   }
-  if (ext === '.exe' || ext === '.msi') {
-    return winBridge.launchProgram(target, Boolean(confirmed));
-  }
-  const err = await shell.openPath(target);
-  return err ? { ok: false, error: err } : { ok: true, path: target };
+  return openNativeFile(target, Boolean(confirmed));
 });
 
 handleSafe('files:extract-zip', (_e, { area, name }) => {
@@ -529,12 +538,7 @@ handleSafe('explorer:batch-delete', (_e, itemPaths) =>
 handleSafe('explorer:open-item', async (_e, { itemPath, confirmed }) => {
   const target = explorerFs.assertAllowedPath(getAllowedRootList(), itemPath);
   if (!fs.existsSync(target)) return { ok: false, error: '파일을 찾을 수 없습니다.' };
-  const ext = path.extname(target).toLowerCase();
-  if (ext === '.exe' || ext === '.msi') {
-    return winBridge.launchProgram(target, Boolean(confirmed));
-  }
-  const err = await shell.openPath(target);
-  return err ? { ok: false, error: err } : { ok: true, path: target };
+  return openNativeFile(target, Boolean(confirmed));
 });
 
 
