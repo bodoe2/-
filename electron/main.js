@@ -224,18 +224,23 @@ handleSafe('media:pick-files', async () => {
 
 // Native window fullscreen support for Media Player video fullscreen
 let prevWinBounds = null;
+let prevWinWasMaximized = false;
 handleSafe('window:set-fullscreen', (_e, flag) => {
   if (!mainWin) return false;
   const want = Boolean(flag);
   if (want && !mainWin.isFullScreen()) {
     prevWinBounds = mainWin.getBounds();
+    prevWinWasMaximized = mainWin.isMaximized();
     mainWin.setFullScreen(true);
   } else if (!want && mainWin.isFullScreen()) {
     mainWin.setFullScreen(false);
-    if (prevWinBounds) {
+    if (prevWinWasMaximized) {
+      mainWin.maximize();
+    } else if (prevWinBounds) {
       mainWin.setBounds(prevWinBounds);
-      prevWinBounds = null;
     }
+    prevWinBounds = null;
+    prevWinWasMaximized = false;
   }
   return mainWin.isFullScreen();
 });
