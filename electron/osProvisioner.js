@@ -221,12 +221,15 @@ async function verifyIsoArtifactAsync(isoPath, shaPath, { minBytes = MIN_TT_OS_I
 }
 
 class OsProvisioner {
-  constructor(baseRootDir = '', { projectRoot = '', onProgress = null, platform = process.platform, spawnFn = spawn, wslSetup = null } = {}) {
+  constructor(baseRootDir = '', { projectRoot = '', onProgress = null, platform = process.platform, spawnFn = spawn, wslSetup = null, bundledIsoDir = '' } = {}) {
     this.platform = platform;
     this.spawnFn = spawnFn;
     this.wslSetup = wslSetup || new WslSetup({ log: (level, msg) => this.log(level, msg) });
     this.dirs = ensureProvisionDirs(baseRootDir);
     this.projectRoot = projectRoot || path.resolve(__dirname, '..');
+    this.bundledIsoDir = bundledIsoDir || (process.resourcesPath
+      ? path.join(process.resourcesPath, 'tt-os-iso', 'prebuilt')
+      : path.join(this.projectRoot, 'tt-os-iso', 'prebuilt'));
     this.onProgress = typeof onProgress === 'function' ? onProgress : () => {};
     this.isoTestProc = null;
     this.activeBuildProc = null;
@@ -333,6 +336,48 @@ class OsProvisioner {
     return '';
   }
 
+
+  /**
+   * Installs the CI-built, version-pinned ISO shipped inside T-T Setup.
+   * This path is deliberately local-only: Windows users do not need WSL,
+   * Ubuntu, a shell, or build tools on their machine.
+   */
+  async installBundledIsoIfAvailable() {
+    const sourceIso = path.join(this.bundledIsoDir, ISO_FILENAME);
+    const sourceSha = path.join(this.bundledIsoDir, ISO_SHA_FILENAME);
+    const sourceVersion = path.join(this.bundledIsoDir, `${ISO_FILENAME}.build-version`);
+    let version = '';
+    try { version = fs.readFileSync(sourceVersion, 'utf8').trim(); } catch {}
+    if (version !== REQUIRED_TT_OS_BUILD_VERSION) {
+      return { ok: false, reason: 'Setup 안에 현재 버전의 T-T OS ISO가 포함되어 있지 않습니다.' };
+    }
+    const sourceCheck = await verifyIsoArtifactAsync(sourceIso, sourceSha);
+    if (!sourceCheck.valid) return { ok: false, reason: sourceCheck.reason };
+    const current = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath);
+    let currentVersion = '';
+    try { currentVersion = fs.readFileSync(`${this.dirs.isoPath}.build-version`, 'utf8').trim(); } catch {}
+    if (current.valid && currentVersion === REQUIRED_TT_OS_BUILD_VERSION) {
+      return { ok: true, reused: true, iso: current };
+    }
+    const tempIso = `${this.dirs.isoPath}.part`;
+    const tempSha = `${this.dirs.isoShaPath}.part`;
+    try {
+      fs.copyFileSync(sourceIso, tempIso);
+      fs.copyFileSync(sourceSha, tempSha);
+      const copied = await verifyIsoArtifactAsync(tempIso, tempSha);
+      if (!copied.valid) throw new Error(copied.reason);
+      fs.renameSync(tempIso, this.dirs.isoPath);
+      fs.renameSync(tempSha, this.dirs.isoShaPath);
+      fs.copyFileSync(sourceVersion, `${this.dirs.isoPath}.build-version`);
+      this.log('INFO', `Installed bundled T-T OS ISO (${copied.sizeBytes} bytes, sha256=${copied.sha256}).`);
+      return { ok: true, reused: false, iso: { ...copied, isoPath: this.dirs.isoPath } };
+    } catch (err) {
+      for (const file of [tempIso, tempSha]) { try { fs.unlinkSync(file); } catch {} }
+      this.log('ERROR', `Bundled ISO installation failed: ${err.message}`);
+      return { ok: false, reason: err.message };
+    }
+  }
+
   /** Read-only check used by probe(); changes nothing on the machine. */
   async checkWslUbuntu() {
     if (this.platform !== 'win32') {
@@ -395,8 +440,11 @@ class OsProvisioner {
       this.log('INFO', `Cleaned stale incomplete files: ${cleaned.join(', ')}`);
     }
     const qemuBin = this.findExistingQemu();
-    const wsl = await this.checkWslUbuntu();
+    await this.installBundledIsoIfAvailable();
     const isoArtifact = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes, checkHash });
+    const wsl = isoArtifact.valid
+      ? { required: false, available: true, distro: 'bundled-iso', status: 'not-required' }
+      : await this.checkWslUbuntu();
     let isoBuildVersion = '';
     try { isoBuildVersion = fs.readFileSync(`${this.dirs.isoPath}.build-version`, 'utf8').trim(); } catch {}
     const iso = isoArtifact.valid && isoBuildVersion !== REQUIRED_TT_OS_BUILD_VERSION
@@ -477,8 +525,17 @@ class OsProvisioner {
       }
 
       if (this.platform === 'win32') {
-        const wsl = await this.prepareWsl({ allowSetup });
-        if (!wsl.ok) return wsl;
+        const bundled = await this.installBundledIsoIfAvailable();
+        const packaged = await verifyIsoArtifactAsync(this.dirs.isoPath, this.dirs.isoShaPath, { minBytes: minIsoBytes });
+        let packagedVersion = '';
+        try { packagedVersion = fs.readFileSync(`${this.dirs.isoPath}.build-version`, 'utf8').trim(); } catch {}
+        if (packaged.valid && packagedVersion === REQUIRED_TT_OS_BUILD_VERSION) {
+          this.saveState({ phase: 'ready', isoReady: true, isoVerified: true, isoReused: true, isoPath: this.dirs.isoPath, isoSha256: packaged.sha256 || '', isoSizeBytes: packaged.sizeBytes, progressPercent: 100, stepIndex: 7, stepTotal: 7, currentStep: 'Setup에 포함된 T-T OS ISO 검증 및 준비 완료', interrupted: false, lastError: '' });
+          return { ok: true, reused: true, bundled: true, iso: packaged };
+        }
+        const reason = bundled.reason || 'Setup에 검증된 T-T OS ISO가 포함되어 있지 않습니다.';
+        this.saveState({ phase: 'error', isoReady: false, isoVerified: false, currentStep: '내장 T-T OS ISO 준비 실패', lastError: reason });
+        return { ok: false, error: reason };
       }
 
       const scriptPath = this.resolveBuildScript();
