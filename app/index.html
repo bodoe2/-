@@ -3376,6 +3376,11 @@ const apps = {
       }
       try {
         env = await window.electronAPI.vm.probe();
+        if (env?.guestNative) {
+          updateBadge(env.status);
+          renderBody();
+          return;
+        }
         snapshots = await window.electronAPI.vm.listSnapshots();
         backups = await window.electronAPI.vm.listBackups();
         logs = await window.electronAPI.vm.getLogs();
@@ -3625,6 +3630,19 @@ const apps = {
     const renderBody = () => {
       bodyEl.innerHTML = '';
       if (!env) return;
+      if (env.guestNative) {
+        tabsRow.hidden = true;
+        displaySlot.hidden = true;
+        stateBadge.className = 'tt-vm-badge running';
+        stateBadge.textContent = '● T-T OS 자체 실행 중';
+        bodyEl.append(E('div', {
+          className: 'tt-vm-card',
+          textContent: '현재 T-T OS가 Linux 내부에서 직접 실행 중입니다. 별도의 Virtual PC를 실행하지 않아도 됩니다.'
+        }));
+        return;
+      }
+      tabsRow.hidden = false;
+      displaySlot.hidden = false;
       if (tab === 'status') renderStatusTab();
       else if (tab === 'disk') renderDiskTab();
       else if (tab === 'config') renderConfigTab();
