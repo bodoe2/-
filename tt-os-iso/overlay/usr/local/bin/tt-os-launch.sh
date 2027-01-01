@@ -20,12 +20,10 @@ log_msg() {
 show_fatal_error() {
   local reason="$1"
   log_msg "[FATAL] $reason"
-  clear
-  printf "\n\n  [T-T OS 실행 오류]\n\n"
-  printf "  %s\n\n" "$reason"
-  printf "  로그 위치: %s\n" "$LOG_FILE"
-  printf "  (Chromium 임시 화면으로 대체하지 않습니다. ISO를 다시 빌드해 주세요.)\n\n"
-  sleep 30
+  if command -v xmessage >/dev/null 2>&1; then
+    xmessage -center -title "T-T OS 실행 오류" -buttons "확인:0" "T-T OS를 시작하지 못했습니다.\n\n$reason\n\n자세한 로그: $LOG_FILE\n\nISO를 다시 준비한 뒤 재부팅해 주세요." || true
+  fi
+  sleep 5
   exit 1
 }
 
