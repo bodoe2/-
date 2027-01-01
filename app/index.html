@@ -1249,10 +1249,16 @@ input, select, textarea {
 #vm-sys-pill.error { background: #ffe3e3; border-color: #c94a4a; color: #8a2323; }
 #vm-sys-pill.stopping { background: #fff5d6; border-color: #d6a637; color: #7a5812; }
 #vm-guest-screen {
-  position: fixed; inset: 0; z-index: 9000;
+  position: relative; inset: auto; z-index: 1;
   display: flex; flex-direction: column;
-  background: #1f141a;
+  width: 100%; height: min(52vh, 460px); min-height: 240px;
+  flex: 0 0 auto; overflow: hidden;
+  background: #1f141a; border: 1px solid #d995b3; border-radius: 3px;
 }
+#vm-guest-screen[hidden] { display: none !important; }
+#vm-guest-bar { display: none !important; }
+#vm-guest-stage { width: 100%; height: 100%; min-height: 0; flex: 1 1 auto; }
+#vm-guest-canvas { max-width: 100%; max-height: 100%; }
 #vm-guest-screen[hidden] { display: none !important; }
 #vm-guest-bar {
   height: 28px; flex-shrink: 0;
@@ -3637,6 +3643,8 @@ const apps = {
       bodyEl
     );
     b.append(wrap);
+    // Reattach an already-connected guest display when the Virtual PC window is reopened.
+    if (vmRunning && rfb) revealGuestScreen();
 
     if (hasVm && window.electronAPI.vm.onStatus) {
       window.electronAPI.vm.onStatus(st => {
@@ -6343,34 +6351,24 @@ class OptimizedRfbClient {
   const MAX_RECONNECT = 12;
 
   const enterGuestPresentation = () => {
-    fullscreenAction = fullscreenAction.then(async () => {
-      try {
-        const alreadyFullscreen = await window.electronAPI?.winCtl?.isFullScreen?.();
-        if (!alreadyFullscreen) {
-          const entered = await window.electronAPI?.winCtl?.setFullScreen?.(true);
-          guestAutoFullscreen = Boolean(entered);
-        }
-      } catch {}
-      setTimeout(applyCanvasFit, 180);
-    }).catch(() => {});
-    return fullscreenAction;
+    // Guest output is embedded in the Virtual PC window; never take over the T-T desktop.
+    setTimeout(applyCanvasFit, 80);
+    return Promise.resolve();
   };
 
   const leaveGuestPresentation = () => {
-    fullscreenAction = fullscreenAction.then(async () => {
-      if (guestAutoFullscreen) {
-        guestAutoFullscreen = false;
-        try { await window.electronAPI?.winCtl?.setFullScreen?.(false); } catch {}
-      }
-      setTimeout(applyCanvasFit, 160);
-    }).catch(() => {});
-    return fullscreenAction;
+    setTimeout(applyCanvasFit, 80);
+    return Promise.resolve();
   };
 
   const revealGuestScreen = () => {
-    if (guestScreen) guestScreen.hidden = false;
+    const vmWrap = document.querySelector('.win[data-app="Virtual PC"] .tt-vm-wrap');
+    if (!guestScreen || !vmWrap) return;
+    const vmBody = vmWrap.querySelector('.tt-vm-body');
+    if (guestScreen.parentElement !== vmWrap) vmWrap.insertBefore(guestScreen, vmBody || null);
+    guestScreen.hidden = false;
     enterGuestPresentation();
-    setTimeout(applyCanvasFit, 240);
+    requestAnimationFrame(() => { applyCanvasFit(); rfb?.setFit?.(true); });
   };
 
   const concealGuestScreen = () => {
