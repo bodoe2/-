@@ -53,7 +53,7 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
         const data = isoBytes();
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
-        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui8\n');
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui9\n');
       } else child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
       child.emit('exit', exit);
     });
@@ -146,6 +146,8 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(resolution, /1920x1080/);
   assert.match(resolution, /--primary/);
   assert.match(resolution, /--off/);
+  assert.match(resolution, /Initial XRandR state/);
+  assert.match(builder, /video=Virtual-1:1920x1080@60/);
   assert.match(launcher, /TT_OS_KIOSK=1/);
   assert.match(launcher, /xmessage -center/);
   assert.doesNotMatch(launcher, /printf.*T-T OS 실행 오류/);
@@ -229,4 +231,25 @@ test('T-T OS ISO build marker advances to native desktop integration', () => {
   const provisioner = fs.readFileSync(path.join(root, 'electron', 'osProvisioner.js'), 'utf8');
   assert.match(builder, /2027\.01\.01-gui8/);
   assert.match(provisioner, /2027\.01\.01-gui8/);
+});
+
+test('QEMU virtio display requests a full-HD T-T desktop', () => {
+  const { buildQemuArgs } = require('../electron/vmManager');
+  const { args } = buildQemuArgs({
+    cpuCores: 2,
+    memoryMb: 4096,
+    diskPath: 'tt-os.qcow2',
+    diskInterface: 'virtio',
+    networkEnabled: true,
+    vga: 'virtio',
+    displayMode: 'embedded',
+    vncPort: 5901,
+    qmpPort: 4444,
+    accel: 'auto',
+    clipboardSharing: false,
+    sharedFolderEnabled: false
+  }, { accelAvailable: 'tcg' });
+  assert.ok(args.includes('virtio-vga,xres=1920,yres=1080'));
+  assert.ok(args.includes('-vnc'));
+  assert.ok(args.includes('127.0.0.1:1'));
 });
