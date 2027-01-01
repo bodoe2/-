@@ -31,7 +31,7 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
         const data = isoBytes();
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
-        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui9\n');
+        fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.02-iso10\n');
       } else {
         child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
       }
@@ -55,7 +55,7 @@ function provisioner(root, seen = [], opts = {}, platform = 'linux') {
 
 const run = (p, extra = {}) => p.ensureIsoBuiltOnce({ minIsoBytes: 1, ...extra });
 
-async function writeIsoBundle(dir, version = '2027.01.01-gui9') {
+async function writeIsoBundle(dir, version = '2027.01.02-iso10') {
   fs.mkdirSync(dir, { recursive: true });
   const iso = path.join(dir, 'T-T-OS-x64.iso');
   fs.writeFileSync(iso, isoBytes());
@@ -194,12 +194,12 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(splash, /Window.SetBackgroundTopColor/);
   assert.match(splash, /Image.Text\("T-T"/);
   assert.match(splashTheme, /ModuleName=script/);
-  assert.match(builder, /parted/);
+  assert.match(builder, /persistent ignore_uuid/);
   assert.match(builder, /tt-os-home-persistence\.service/);
-  assert.match(persistence, /TT-HOME/);
+  assert.match(persistence, /writable\\|casper-rw/);
   assert.match(persistence, /mount "\$PART" "\$USER_HOME"/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
-  assert.match(persistenceCheck, /TT-HOME/);
+  assert.match(persistenceCheck, /writable\\|casper-rw/);
 });
 
 
