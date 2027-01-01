@@ -1,4 +1,4 @@
-name: Build T-T Portable.exe with prebuilt T-T OS ISO
+name: Build T-T Portable.exe with reusable prebuilt T-T OS ISO
 
 on:
   workflow_dispatch:
@@ -7,7 +7,8 @@ on:
       - main
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
 concurrency:
   group: tt-os-portable-${{ github.ref }}
@@ -21,7 +22,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build standalone T-T OS ISO on GitHub Linux runner
+      - name: Reuse previously built ISO or prepare first build
+        id: iso-cache
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_TAG: tt-os-image-${{ hashFiles('tt-os-iso/build-tt-iso.sh', 'tt-os-iso/overlay/**', 'app/**', 'app-packages/**', 'electron/**', 'build/**', 'package.json') }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          echo "tag=$ISO_TAG" >> "$GITHUB_OUTPUT"
+
+          valid_iso() {
+            test -s dist/T-T-OS-x64.iso &&
+            test -s dist/T-T-OS-x64.iso.sha256 &&
+            test -s dist/T-T-OS-x64.iso.build-version &&
+            test "$(cat dist/T-T-OS-x64.iso.build-version)" = "2027.01.01-gui9" &&
+            test "$(stat -c%s dist/T-T-OS-x64.iso)" -ge 209715200 &&
+            (cd dist && sha256sum -c T-T-OS-x64.iso.sha256)
+          }
+
+          # Permanent release asset is the normal reuse path.
+          if gh release view "$ISO_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release download "$ISO_TAG" --repo "$GITHUB_REPOSITORY" --dir dist >/dev/null 2>&1 && valid_iso; then
+              echo "source=release" >> "$GITHUB_OUTPUT"
+              echo "[OK] Reusing previously published T-T OS ISO release: $ISO_TAG"
+              exit 0
+            fi
+            rm -f dist/T-T-OS-x64.iso dist/T-T-OS-x64.iso.sha256 dist/T-T-OS-x64.iso.build-version
+          fi
+
+          # One-time migration: promote the already verified ISO from successful run #154.
+          # Its only later source change was scripts/build-all.ps1, not any guest OS input.
+          if gh run download 53171368139 --repo "$GITHUB_REPOSITORY" --name tt-os-prebuilt-iso --dir dist >/dev/null 2>&1 && valid_iso; then
+            echo "source=existing-artifact" >> "$GITHUB_OUTPUT"
+            echo "[OK] Reusing the existing verified ISO artifact from run #154; no ISO rebuild."
+            exit 0
+          fi
+
+          rm -f dist/T-T-OS-x64.iso dist/T-T-OS-x64.iso.sha256 dist/T-T-OS-x64.iso.build-version
+          echo "source=build" >> "$GITHUB_OUTPUT"
+          echo "[INFO] No matching verified ISO found. A new ISO build is required."
+
+      - name: Build standalone T-T OS ISO only when no reusable image exists
+        if: steps.iso-cache.outputs.source == 'build'
         shell: bash
         run: |
           mkdir -p dist
@@ -30,13 +74,30 @@ jobs:
       - name: Verify ISO, checksum and build marker
         shell: bash
         run: |
+          set -euo pipefail
           test -s dist/T-T-OS-x64.iso
           test -s dist/T-T-OS-x64.iso.sha256
           test "$(cat dist/T-T-OS-x64.iso.build-version)" = "2027.01.01-gui9"
           (cd dist && sha256sum -c T-T-OS-x64.iso.sha256)
           test "$(stat -c%s dist/T-T-OS-x64.iso)" -ge 209715200
+          echo "[OK] Reusable T-T OS ISO passed size, version and SHA256 checks."
 
-      - name: Upload prebuilt T-T OS ISO
+      - name: Publish ISO permanently for future builds
+        if: steps.iso-cache.outputs.source != 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_TAG: ${{ steps.iso-cache.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$ISO_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$ISO_TAG"               dist/T-T-OS-x64.iso               dist/T-T-OS-x64.iso.sha256               dist/T-T-OS-x64.iso.build-version               --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$ISO_TAG"               dist/T-T-OS-x64.iso               dist/T-T-OS-x64.iso.sha256               dist/T-T-OS-x64.iso.build-version               --repo "$GITHUB_REPOSITORY"               --title "T-T OS image $ISO_TAG"               --notes "Verified T-T OS guest image. Reused by future portable builds; a new image tag is generated only when guest OS inputs change."
+          fi
+          echo "[OK] T-T OS ISO is now stored as a permanent GitHub Release asset."
+
+      - name: Upload ISO to this run for Windows packaging
         uses: actions/upload-artifact@v4
         with:
           name: tt-os-prebuilt-iso
@@ -45,7 +106,7 @@ jobs:
             dist/T-T-OS-x64.iso.sha256
             dist/T-T-OS-x64.iso.build-version
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
 
   build-windows:
     needs: build-iso
