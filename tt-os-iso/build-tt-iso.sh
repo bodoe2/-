@@ -37,7 +37,7 @@ if ! flock -n 9; then
   echo "이미 실행 중인 빌드가 끝나기를 기다립니다..."
   flock 9
   if [[ -f "$ISO_OUT" && -f "$SHA_OUT" && -f "$ISO_OUT.build-version" ]] \
-    && grep -Fxq '2027.01.01-gui8' "$ISO_OUT.build-version" \
+    && grep -Fxq '2027.01.01-gui9' "$ISO_OUT.build-version" \
     && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
 fi
 for m in dev/pts dev proc sys; do umount -l "$BUILD_DIR/rootfs/$m" 2>/dev/null || true; done
@@ -262,7 +262,7 @@ set timeout=0
 set gfxmode=auto
 set gfxpayload=keep
 menuentry "T-T OS" {
-  linux /casper/vmlinuz boot=casper persistent ignore_uuid quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 logo.nologo
+  linux /casper/vmlinuz boot=casper persistent ignore_uuid video=Virtual-1:1920x1080@60 quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 logo.nologo
   initrd /casper/initrd
 }
 menuentry "T-T OS (문제 해결: 안전 그래픽, 부팅 로그 표시)" {
@@ -274,7 +274,7 @@ rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
 grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V53
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
-printf '%s\n' '2027.01.01-gui8' > "$ISO_OUT.build-version"
+printf '%s\n' '2027.01.01-gui9' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
