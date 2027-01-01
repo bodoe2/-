@@ -36,7 +36,9 @@ exec 9>/var/lock/tt-os-build.lock
 if ! flock -n 9; then
   echo "이미 실행 중인 빌드가 끝나기를 기다립니다..."
   flock 9
-  if [[ -f "$ISO_OUT" && -f "$SHA_OUT" ]] && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
+  if [[ -f "$ISO_OUT" && -f "$SHA_OUT" && -f "$ISO_OUT.build-version" ]] \
+    && grep -Fxq '2027.01.01-gui1' "$ISO_OUT.build-version" \
+    && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
 fi
 for m in dev/pts dev proc sys; do umount -l "$BUILD_DIR/rootfs/$m" 2>/dev/null || true; done
 if grep -q " $BUILD_DIR/" /proc/mounts; then echo "[오류] $BUILD_DIR 아래 마운트가 남아 있습니다. 재부팅 후 다시 실행해 주세요."; exit 1; fi
