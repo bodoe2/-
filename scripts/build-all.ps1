@@ -1,6 +1,10 @@
-# T-T Windows installer-only build pipeline.
-# This script packages T-T Setup.exe. It DOES NOT build the Ubuntu ISO.
-# The ISO build workflow remains available manually when a new ISO is needed.
+param(
+    [ValidateSet('installer', 'portable')]
+    [string]$Target = 'installer'
+)
+
+# T-T Windows packaging pipeline. The Ubuntu ISO is prebuilt on GitHub Linux runners.
+# Select -Target portable for a single-file portable executable or installer for NSIS.
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -113,23 +117,24 @@ if ($LASTEXITCODE -ne 0) {
 
 $currentStep = '[5/7] Verify all required installer components'
 Write-Host "--- $currentStep ---"
-& node (Join-Path $root 'scripts\verify-bundle.js') --strict
+& node (Join-Path $root 'scripts\verify-bundle.js') --strict "--mode=$Target"
 if ($LASTEXITCODE -ne 0) {
     throw "Strict bundle verification failed with exit code $LASTEXITCODE"
 }
 
-$currentStep = '[6/7] Build T-T Setup.exe only (NSIS)'
-Write-Host "--- $currentStep ---"
-$distDir = Join-Path $root 'dist'
-$setupExe = Join-Path $distDir 'T-T Setup.exe'
-$shaFile = "$setupExe.sha256"
+$outputName = if ($Target -eq 'portable') { 'T-T Portable.exe' } else { 'T-T Setup.exe' }
+$outputExe = Join-Path $distDir $outputName
+$shaFile = "$outputExe.sha256"
 $unpackedDir = Join-Path $distDir 'win-unpacked'
+$electronBuilderTarget = if ($Target -eq 'portable') { 'portable' } else { 'nsis' }
 
-if (Test-Path -LiteralPath $setupExe) {
-    Remove-Item -LiteralPath $setupExe -Force
-}
-if (Test-Path -LiteralPath $shaFile) {
-    Remove-Item -LiteralPath $shaFile -Force
+$currentStep = "[6/7] Build T-T Windows $Target package"
+Write-Host "--- $currentStep ---"
+
+foreach ($pathToRemove in @($outputExe, $shaFile)) {
+    if (Test-Path -LiteralPath $pathToRemove) {
+        Remove-Item -LiteralPath $pathToRemove -Force
+    }
 }
 if (Test-Path -LiteralPath $unpackedDir) {
     Remove-Item -LiteralPath $unpackedDir -Recurse -Force
@@ -137,20 +142,20 @@ if (Test-Path -LiteralPath $unpackedDir) {
 
 # npmRebuild=false is configured in package.json. Do not pass -c.npmRebuild=false:
 # electron-builder interprets that syntax as a config-file path.
-& npx --no-install electron-builder --win nsis --x64 --publish never
+& npx --no-install electron-builder --win $electronBuilderTarget --x64 --publish never
 if ($LASTEXITCODE -ne 0) {
-    throw "electron-builder failed with exit code $LASTEXITCODE"
+    throw "electron-builder ($electronBuilderTarget) failed with exit code $LASTEXITCODE"
 }
 
-$currentStep = '[7/7] Verify final T-T Setup.exe package and SHA-256'
+$currentStep = "[7/7] Verify final T-T $Target package, embedded ISO and SHA-256"
 Write-Host "--- $currentStep ---"
-if (-not (Test-Path -LiteralPath $setupExe -PathType Leaf)) {
-    throw "T-T Setup.exe was not created: $setupExe"
+if (-not (Test-Path -LiteralPath $outputExe -PathType Leaf)) {
+    throw "T-T output executable was not created: $outputExe"
 }
 
-$setupInfo = Get-Item -LiteralPath $setupExe
-if ($setupInfo.Length -lt 10MB) {
-    throw "T-T Setup.exe is unexpectedly small: $($setupInfo.Length) bytes"
+$outputInfo = Get-Item -LiteralPath $outputExe
+if ($outputInfo.Length -lt 10MB) {
+    throw "T-T executable is unexpectedly small: $($outputInfo.Length) bytes"
 }
 
 $packedResources = Join-Path $unpackedDir 'resources'
@@ -164,13 +169,9 @@ $packedSqlite = Join-Path $packedAppDir 'node_modules\better-sqlite3\prebuilds\w
 $packedQemuDir = Join-Path $packedResources 'qemu'
 $packedQemu = Join-Path $packedQemuDir 'qemu-system-x86_64.exe'
 $packedQemuImg = Join-Path $packedQemuDir 'qemu-img.exe'
-$packedIsoBuilder = Join-Path $packedResources 'tt-os-iso\build-tt-iso.sh'
-$packedTtSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\tt-os-session.sh'
-$packedTtResolution = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\tt-os-set-resolution.sh'
-$packedLightdmConfig = Join-Path $packedResources 'tt-os-iso\overlay\etc\lightdm\lightdm.conf.d\50-tt-autologin.conf'
-$packedTtDesktopSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\xsessions\tt-kiosk.desktop'
-$packedTtPlymouthTheme = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\plymouth\themes\tt\tt.plymouth'
-$packedTtPlymouthScript = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\plymouth\themes\tt\tt.script'
+$packedIso = Join-Path $packedResources 'tt-os-iso\prebuilt\T-T-OS-x64.iso'
+$packedIsoSha = Join-Path $packedResources 'tt-os-iso\prebuilt\T-T-OS-x64.iso.sha256'
+$packedIsoVersion = Join-Path $packedResources 'tt-os-iso\prebuilt\T-T-OS-x64.iso.build-version'
 
 foreach ($requiredFile in @(
     $packedAppManifest,
@@ -181,24 +182,33 @@ foreach ($requiredFile in @(
     $packedSqlite,
     $packedQemu,
     $packedQemuImg,
-    $packedIsoBuilder,
-    $packedTtSession,
-    $packedTtResolution,
-    $packedLightdmConfig,
-    $packedTtDesktopSession,
-    $packedTtPlymouthTheme,
-    $packedTtPlymouthScript
+    $packedIso,
+    $packedIsoSha,
+    $packedIsoVersion
 )) {
     if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
         throw "Required packaged file is missing: $requiredFile"
     }
 }
 
+$packedVersion = (Get-Content -LiteralPath $packedIsoVersion -Raw).Trim()
+if ($packedVersion -ne '2027.01.01-gui9') {
+    throw "Packaged T-T OS ISO version mismatch: $packedVersion"
+}
+$isoHash = (Get-FileHash -LiteralPath $packedIso -Algorithm SHA256).Hash.ToLowerInvariant()
+$expectedIsoHash = ((Get-Content -LiteralPath $packedIsoSha -Raw).Trim() -split '\\s+')[0].ToLowerInvariant()
+if ($isoHash -ne $expectedIsoHash) {
+    throw 'Packaged T-T OS ISO SHA256 verification failed.'
+}
+if ((Get-Item -LiteralPath $packedIso).Length -lt 200MB) {
+    throw 'Packaged T-T OS ISO is smaller than the minimum expected size.'
+}
+
 $packagedManifest = Get-Content -LiteralPath $packedAppManifest -Raw | ConvertFrom-Json
 if ($packagedManifest.main -ne 'electron/main.js') {
     throw "Packaged package.json has an unexpected main entry: $($packagedManifest.main)"
 }
-Write-Host '[OK] Unpacked Electron app contains package.json, main process, renderer, noVNC and SQLite native binary.'
+Write-Host '[OK] Electron app, noVNC, SQLite, QEMU and the verified prebuilt T-T OS ISO are present.'
 
 $qemuDlls = @(Get-ChildItem -LiteralPath $packedQemuDir -Filter '*.dll' -File)
 if ($qemuDlls.Count -eq 0) {
@@ -217,14 +227,16 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Packaged qemu-img.exe failed its execution test.'
 }
 Write-Host "[OK] Packaged QEMU run tests passed; DLL count: $($qemuDlls.Count)."
-$sha256 = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
-"$sha256  T-T Setup.exe" | Set-Content -LiteralPath $shaFile -Encoding Ascii
+
+$sha256 = (Get-FileHash -LiteralPath $outputExe -Algorithm SHA256).Hash.ToLowerInvariant()
+"$sha256  $outputName" | Set-Content -LiteralPath $shaFile -Encoding Ascii
 
 Write-Host '======================================================'
-Write-Host "SUCCESS: $setupExe"
-Write-Host "Size: $($setupInfo.Length) bytes"
+Write-Host "SUCCESS: $outputExe"
+Write-Host "Size: $($outputInfo.Length) bytes"
 Write-Host "SHA256: $sha256"
 Write-Host "Checksum: $shaFile"
-Write-Host 'Build target: Windows NSIS installer only'
-Write-Host 'ISO build: skipped (existing ISO build is not rerun by this workflow)'
+Write-Host "Build target: Windows $Target"
+Write-Host 'T-T OS ISO: prebuilt by GitHub Linux runner and embedded in the portable package'
+Write-Host 'WSL: not required on the user's Windows PC'
 Write-Host '======================================================'
