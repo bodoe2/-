@@ -6410,6 +6410,7 @@ class OptimizedRfbClient {
   if (btnCad) btnCad.onclick = () => { rfb?.tapKeyCombo?.([0xffe3, 0xffe9, 0xffff]); guestCanvas.focus(); };
   if (btnFit) btnFit.onclick = () => {
     fitMode = !fitMode;
+    rfb?.setFit?.(fitMode);
     applyCanvasFit();
     btnFit.textContent = fitMode ? '화면 맞춤' : '원본 크기';
   };
@@ -6531,7 +6532,16 @@ class OptimizedRfbClient {
           }
           scheduleReconnect('noVNC 연결 끊김');
         });
-        rfb = { close: () => client.disconnect(), setProfile: () => {}, tapKeyCombo: () => {}, releaseAllInputs: () => {} };
+        rfb = {
+          close: () => client.disconnect(),
+          setProfile: () => {},
+          setFit: (enabled) => {
+            client.scaleViewport = Boolean(enabled);
+            client.clipViewport = !enabled;
+          },
+          tapKeyCombo: () => {},
+          releaseAllInputs: () => {}
+        };
         return;
       } catch {}
     }
