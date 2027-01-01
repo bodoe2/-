@@ -134,11 +134,11 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   const desktop = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'share', 'xsessions', 'tt-kiosk.desktop'), 'utf8');
 
   assert.match(builder, /lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner/);
-  assert.match(builder, /getty@tty1\\.service/);
+  assert.ok(builder.includes('getty@tty1.service'));
   assert.match(builder, /set timeout=0/);
   assert.match(session, /exec openbox-session/);
   assert.match(resolution, /1920x1080/);
   assert.match(launcher, /TT_OS_KIOSK=1/);
   assert.match(lightdm, /autologin-session=tt-kiosk/);
-  assert.match(desktop, /Exec=\\/usr\\/local\\/bin\\/tt-os-session\\.sh/);
+  assert.ok(desktop.includes('Exec=/usr/local/bin/tt-os-session.sh'));
 });
