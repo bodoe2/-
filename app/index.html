@@ -1687,7 +1687,7 @@ function setActiveWin(w, tab) {
     }
   }
   // While the guest OS is running it owns the full display, independent of host app windows.
-  window.__TT_VM_WINDOW_ACTIVE?.(Boolean(vmRunning && currentWsUrl));
+  window.__TT_VM_WINDOW_ACTIVE?.(true);
 }
 
 const SINGLE_INSTANCE_APPS = new Set(['Internet', 'My Files', 'Control Panel', 'App Store', 'Media Player', 'Calculator', 'Windows Apps', 'Terminal']);
