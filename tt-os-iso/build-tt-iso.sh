@@ -151,7 +151,7 @@ PACKAGES=(
   libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
   libdbus-1-3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 libglib2.0-0t64
   xdg-utils libatspi2.0-0t64 libdrm2 libgbm1 libasound2t64 libxkbfile1 libsecret-1-0
-  sudo util-linux e2fsprogs file
+  sudo util-linux e2fsprogs parted file
 )
 chroot "$ROOTFS" apt-get update -qq
 chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${PACKAGES[@]}"
@@ -160,7 +160,7 @@ echo "[6/7] 앱·자동 로그인·전체화면 실행기 복사 및 설정 중.
 mkdir -p "$ROOTFS/opt"
 cp -a "$APP_STAGE" "$ROOTFS/opt/tt-os"
 cp -r --no-preserve=ownership "$SCRIPT_DIR/overlay/." "$ROOTFS/"
-chmod +x "$ROOTFS/usr/local/bin/tt-os-launch.sh" "$ROOTFS/usr/local/bin/tt-os-check-persistence.sh" "$ROOTFS/usr/local/bin/tt-os-session.sh" "$ROOTFS/usr/local/bin/tt-os-set-resolution.sh"
+chmod +x "$ROOTFS/usr/local/bin/tt-os-launch.sh" "$ROOTFS/usr/local/bin/tt-os-check-persistence.sh" "$ROOTFS/usr/local/bin/tt-os-home-persistence.sh" "$ROOTFS/usr/local/bin/tt-os-session.sh" "$ROOTFS/usr/local/bin/tt-os-set-resolution.sh"
 
 cat > "$ROOTFS/etc/casper.conf" << 'CASPER'
 export USERNAME="tt"
@@ -219,6 +219,8 @@ sleep 1
 exec /usr/local/bin/tt-os-launch.sh
 OPENBOX_AUTOSTART
 chmod 755 "$ROOTFS/home/tt/.config/openbox/autostart"
+mkdir -p "$ROOTFS/etc/systemd/system/multi-user.target.wants"
+ln -sfn ../tt-os-home-persistence.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/tt-os-home-persistence.service"
 chroot "$ROOTFS" chown -R tt:tt /home/tt
 
 # Hide the text login on tty1 and let LightDM own the graphical boot session.
