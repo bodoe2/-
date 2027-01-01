@@ -147,6 +147,8 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(resolution, /--primary/);
   assert.match(resolution, /--off/);
   assert.match(launcher, /TT_OS_KIOSK=1/);
+  assert.match(launcher, /xmessage -center/);
+  assert.doesNotMatch(launcher, /printf.*T-T OS 실행 오류/);
   assert.match(lightdm, /autologin-session=tt-kiosk/);
   assert.ok(desktop.includes('Exec=/usr/local/bin/tt-os-session.sh'));
   assert.ok(builder.includes('default.plymouth'));
