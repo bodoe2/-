@@ -37,7 +37,7 @@ if ! flock -n 9; then
   echo "이미 실행 중인 빌드가 끝나기를 기다립니다..."
   flock 9
   if [[ -f "$ISO_OUT" && -f "$SHA_OUT" && -f "$ISO_OUT.build-version" ]] \
-    && grep -Fxq '2027.01.01-gui1' "$ISO_OUT.build-version" \
+    && grep -Fxq '2027.01.01-gui2' "$ISO_OUT.build-version" \
     && (cd "$DIST_DIR" && sha256sum -c "$ISO_NAME.sha256" >/dev/null 2>&1); then exit 0; fi
 fi
 for m in dev/pts dev proc sys; do umount -l "$BUILD_DIR/rootfs/$m" 2>/dev/null || true; done
@@ -145,6 +145,7 @@ echo "[5/7] 커널·GUI·Electron 라이브러리·한글 폰트·오디오·네
 PACKAGES=(
   linux-image-generic casper initramfs-tools systemd-sysv libpam-systemd dbus-user-session udev
   xserver-xorg xserver-xorg-video-all xserver-xorg-input-all xinit openbox dbus-x11 unclutter x11-xserver-utils xterm
+  lightdm lightdm-gtk-greeter plymouth plymouth-theme-spinner
   network-manager wpasupplicant pipewire pipewire-pulse wireplumber alsa-utils
   fonts-noto-cjk fonts-noto-color-emoji locales
   libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
@@ -159,7 +160,7 @@ echo "[6/7] 앱·자동 로그인·전체화면 실행기 복사 및 설정 중.
 mkdir -p "$ROOTFS/opt"
 cp -a "$APP_STAGE" "$ROOTFS/opt/tt-os"
 cp -r --no-preserve=ownership "$SCRIPT_DIR/overlay/." "$ROOTFS/"
-chmod +x "$ROOTFS/usr/local/bin/tt-os-launch.sh" "$ROOTFS/usr/local/bin/tt-os-check-persistence.sh"
+chmod +x "$ROOTFS/usr/local/bin/tt-os-launch.sh" "$ROOTFS/usr/local/bin/tt-os-check-persistence.sh" "$ROOTFS/usr/local/bin/tt-os-session.sh" "$ROOTFS/usr/local/bin/tt-os-set-resolution.sh"
 
 cat > "$ROOTFS/etc/casper.conf" << 'CASPER'
 export USERNAME="tt"
@@ -183,29 +184,33 @@ cp -n /etc/skel/.bashrc /etc/skel/.profile /home/tt/ 2>/dev/null || true
 mkdir -p /home/tt/.config/T-T
 touch /var/log/tt-os.log
 chown -R tt:tt /home/tt /opt/tt-os /var/log/tt-os.log
-update-initramfs -u
 apt-get clean
 HOOK
 
 
-# tty1 자동 로그인 후 Xorg/Openbox를 시작하고 T-T Electron을 전체 화면으로 실행.
-# 이전 버전은 getty 로그인 후 셸 프롬프트만 표시했으므로 GUI 자동 시작을 명시적으로 구성한다.
-cat > "$ROOTFS/home/tt/.bash_profile" << 'BASH_PROFILE'
-if [ -z "${DISPLAY:-}" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
-  exec startx -- -nolisten tcp vt1
-fi
-BASH_PROFILE
+# LightDM logs directly into the T-T kiosk session; no tty login shell is used.
+rm -rf "$ROOTFS/etc/systemd/system/getty@tty1.service.d"
+rm -f "$ROOTFS/home/tt/.bash_profile" "$ROOTFS/home/tt/.xinitrc"
+mkdir -p "$ROOTFS/home/tt/.config/openbox" "$ROOTFS/etc/lightdm/lightdm.conf.d" "$ROOTFS/usr/share/xsessions"
+cat > "$ROOTFS/etc/lightdm/lightdm.conf.d/50-tt-autologin.conf" << 'LIGHTDM'
+[Seat:*]
+autologin-user=tt
+autologin-user-timeout=0
+autologin-session=tt-kiosk
+user-session=tt-kiosk
+greeter-hide-users=true
+allow-guest=false
+LIGHTDM
 
-cat > "$ROOTFS/home/tt/.xinitrc" << 'XINITRC'
-#!/bin/sh
-xset s off
-xset s noblank
-xset -dpms
-xrandr --auto >/dev/null 2>&1 || true
-exec openbox-session
-XINITRC
+cat > "$ROOTFS/usr/share/xsessions/tt-kiosk.desktop" << 'SESSION'
+[Desktop Entry]
+Name=T-T OS
+Comment=Full-screen T-T desktop session
+Exec=/usr/local/bin/tt-os-session.sh
+Type=Application
+DesktopNames=T-T
+SESSION
 
-mkdir -p "$ROOTFS/home/tt/.config/openbox"
 cat > "$ROOTFS/home/tt/.config/openbox/autostart" << 'OPENBOX_AUTOSTART'
 #!/bin/sh
 xsetroot -solid '#f7e8ef' >/dev/null 2>&1 || true
@@ -213,8 +218,29 @@ unclutter -idle 1 -root >/dev/null 2>&1 &
 sleep 1
 exec /usr/local/bin/tt-os-launch.sh
 OPENBOX_AUTOSTART
-chmod 755 "$ROOTFS/home/tt/.xinitrc" "$ROOTFS/home/tt/.config/openbox/autostart"
+chmod 755 "$ROOTFS/home/tt/.config/openbox/autostart"
 chroot "$ROOTFS" chown -R tt:tt /home/tt
+
+# Hide the text login on tty1 and let LightDM own the graphical boot session.
+ln -sf /dev/null "$ROOTFS/etc/systemd/system/getty@tty1.service"
+ln -sf /lib/systemd/system/lightdm.service "$ROOTFS/etc/systemd/system/display-manager.service"
+ln -sfn /lib/systemd/system/graphical.target "$ROOTFS/etc/systemd/system/default.target"
+printf '%s\n' '/usr/sbin/lightdm' > "$ROOTFS/etc/X11/default-display-manager"
+mkdir -p "$ROOTFS/etc/plymouth"
+cat > "$ROOTFS/etc/plymouth/plymouthd.conf" << 'PLYMOUTH'
+[Daemon]
+Theme=spinner
+ShowDelay=0
+PLYMOUTH
+cat > "$ROOTFS/etc/default/grub" << 'GRUB_DEFAULTS'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=0
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 logo.nologo"
+GRUB_DEFAULTS
+chroot "$ROOTFS" update-initramfs -u -k all
 
 rm -f "$ROOTFS/usr/sbin/policy-rc.d"
 : > "$ROOTFS/etc/machine-id"
@@ -227,12 +253,15 @@ mkdir -p "$ISO_DIR/casper" "$ISO_DIR/boot/grub" "$ISO_DIR/.disk"
 cp "$(ls -1 "$ROOTFS"/boot/vmlinuz-* | sort -V | tail -n 1)" "$ISO_DIR/casper/vmlinuz"
 cp "$(ls -1 "$ROOTFS"/boot/initrd.img-* | sort -V | tail -n 1)" "$ISO_DIR/casper/initrd"
 mksquashfs "$ROOTFS" "$ISO_DIR/casper/filesystem.squashfs" -comp xz -noappend
-echo "T-T OS v5.2 (Ubuntu 24.04 amd64)" > "$ISO_DIR/.disk/info"
+echo "T-T OS v5.3 (Ubuntu 24.04 amd64)" > "$ISO_DIR/.disk/info"
 cat > "$ISO_DIR/boot/grub/grub.cfg" << 'GRUB'
 set default=0
-set timeout=3
+set timeout_style=hidden
+set timeout=0
+set gfxmode=auto
+set gfxpayload=keep
 menuentry "T-T OS" {
-  linux /casper/vmlinuz boot=casper persistent ignore_uuid quiet splash loglevel=0 systemd.show_status=false
+  linux /casper/vmlinuz boot=casper persistent ignore_uuid quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 logo.nologo
   initrd /casper/initrd
 }
 menuentry "T-T OS (문제 해결: 안전 그래픽, 부팅 로그 표시)" {
@@ -241,10 +270,10 @@ menuentry "T-T OS (문제 해결: 안전 그래픽, 부팅 로그 표시)" {
 }
 GRUB
 rm -f "$SHA_OUT" "$ISO_OUT" "$ISO_OUT.part"
-grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V52
+grub-mkrescue -o "$ISO_OUT.part" "$ISO_DIR" -- -volid TT_OS_V53
 mv -f "$ISO_OUT.part" "$ISO_OUT"
 (cd "$DIST_DIR" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
-printf '%s\n' '2027.01.01-gui1' > "$ISO_OUT.build-version"
+printf '%s\n' '2027.01.01-gui2' > "$ISO_OUT.build-version"
 
 echo "======================================================"
 echo "성공! T-T OS ISO 생성 완료"
