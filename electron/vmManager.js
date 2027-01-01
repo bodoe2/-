@@ -3,7 +3,7 @@ const path = require('path');
 const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { ensureVmDirs, getHostSpecs, recommendVmResources, loadVmConfig, saveVmConfig } = require('./vmConfig');
-const { verifyIsoArtifact } = require('./osProvisioner');
+const { verifyIsoArtifact, REQUIRED_TT_OS_BUILD_VERSION } = require('./osProvisioner');
 
 // Real Windows 11 clean install uses ~12-20 GB; 100 MB is completely insufficient.
 const MIN_WIN11_INSTALLED_BYTES = 6 * 1024 * 1024 * 1024;
@@ -535,17 +535,30 @@ class VmManager {
     };
   }
 
+  verifyManagedTtIso(isoPath, shaPath = '') {
+    const check = verifyIsoArtifact(isoPath, shaPath, { checkHash: false });
+    if (!check.valid) return check;
+    const managedPaths = [this.ttIsoPath, this.legacyTtIsoPath].filter(Boolean).map(p => path.resolve(p));
+    if (!managedPaths.includes(path.resolve(isoPath))) return check;
+    let buildVersion = '';
+    try { buildVersion = fs.readFileSync(`${isoPath}.build-version`, 'utf8').trim(); } catch {}
+    if (buildVersion !== REQUIRED_TT_OS_BUILD_VERSION) {
+      return { ...check, valid: false, status: 'outdated', reason: 'T-T OS 이미지가 구버전입니다. Setup에서 새 T-T GUI 이미지를 준비해 주세요.' };
+    }
+    return check;
+  }
+
   async probeEnvironment() {
     const cfg = this.getConfig();
     const host = getHostSpecs();
     const { qemuBin, qemuImgBin, bundle, isBundled } = await this.resolveBinaries(cfg);
     const whpx = await this.checkWhpxSupport(qemuBin);
     const disk = this.getDiskUsage(cfg);
-    const isoCheck = verifyIsoArtifact(this.ttIsoPath, this.ttIsoShaPath, { checkHash: false });
-    const legacyTtIsoCheck = verifyIsoArtifact(this.legacyTtIsoPath, this.legacyTtIsoShaPath, { checkHash: false });
+    const isoCheck = this.verifyManagedTtIso(this.ttIsoPath, this.ttIsoShaPath);
+    const legacyTtIsoCheck = this.verifyManagedTtIso(this.legacyTtIsoPath, this.legacyTtIsoShaPath);
     const legacyWindowsIso = cfg.isoPath && path.resolve(cfg.isoPath) === path.resolve(path.join(this.dirs.iso, 'Windows11.iso'));
     const configuredCheck = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath)
-      ? verifyIsoArtifact(cfg.isoPath, '', { checkHash: false })
+      ? this.verifyManagedTtIso(cfg.isoPath, '')
       : { valid: false };
     const defaultPath = isoCheck.valid ? this.ttIsoPath : (legacyTtIsoCheck.valid ? this.legacyTtIsoPath : this.ttIsoPath);
     const defaultCheck = isoCheck.valid ? isoCheck : legacyTtIsoCheck;
@@ -627,7 +640,7 @@ class VmManager {
       const defaultTtIso = fs.existsSync(this.ttIsoPath) ? this.ttIsoPath : this.legacyTtIsoPath;
       const chosenIso = cfg.isoPath && !legacyWindowsIso && fs.existsSync(cfg.isoPath) ? cfg.isoPath : defaultTtIso;
       const chosenSha = chosenIso === this.ttIsoPath ? this.ttIsoShaPath : (chosenIso === this.legacyTtIsoPath ? this.legacyTtIsoShaPath : '');
-      const check = verifyIsoArtifact(chosenIso, chosenSha, { checkHash: false });
+      const check = this.verifyManagedTtIso(chosenIso, chosenSha);
       if (!check.valid) {
         this.state = 'error';
         this.lastError = `T-T OS ISO를 찾을 수 없거나 검증에 실패했습니다: ${check.reason || 'ISO 파일을 선택해 주세요.'}`;
