@@ -229,8 +229,8 @@ test('T-T OS ISO build marker advances to native desktop integration', () => {
   const root = path.join(__dirname, '..');
   const builder = fs.readFileSync(path.join(root, 'tt-os-iso', 'build-tt-iso.sh'), 'utf8');
   const provisioner = fs.readFileSync(path.join(root, 'electron', 'osProvisioner.js'), 'utf8');
-  assert.match(builder, /2027\.01\.01-gui8/);
-  assert.match(provisioner, /2027\.01\.01-gui8/);
+  assert.match(builder, /2027\.01\.01-gui9/);
+  assert.match(provisioner, /2027\.01\.01-gui9/);
 });
 
 test('QEMU virtio display requests a full-HD T-T desktop', () => {
