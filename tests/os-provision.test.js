@@ -282,3 +282,40 @@ test('Windows setup imports the verified bundled ISO without invoking WSL', asyn
   assert.equal(fs.readFileSync(`${p.dirs.isoPath}.build-version`, 'utf8').trim(), '2027.01.01-gui9');
   assert.equal(m.calls.length, 0, 'bundled ISO import must not call wsl.exe');
 });
+
+
+test('ISO contains the complete existing T-T desktop application and persistent user data is stored outside the ISO', () => {
+  const root = path.join(__dirname, '..');
+  const builder = fs.readFileSync(path.join(root, 'tt-os-iso', 'build-tt-iso.sh'), 'utf8');
+  const persistence = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'usr', 'local', 'bin', 'tt-os-home-persistence.sh'), 'utf8');
+  const persistenceUnit = fs.readFileSync(path.join(root, 'tt-os-iso', 'overlay', 'etc', 'systemd', 'system', 'tt-os-home-persistence.service'), 'utf8');
+  const { buildQemuArgs } = require('../electron/vmManager');
+
+  // The ISO builder stages the existing project unchanged, including its HTML UI,
+  // Electron main/preload code, app packages, and Linux runtime dependencies.
+  for (const source of ['app', 'app-packages', 'electron', 'build']) {
+    assert.match(builder, new RegExp('cp -r "\\$SRC_ROOT/' + source + '" "\\$APP_STAGE/"'));
+  }
+  assert.match(builder, /cp "\\$SRC_ROOT\/package\.json" "\\$APP_STAGE\//);
+  assert.match(builder, /cp -a "\\$APP_STAGE" "\\$ROOTFS\/opt\/tt-os"/);
+  assert.match(builder, /node_modules\/electron\/dist\/electron/);
+  assert.match(builder, /better-sqlite3\/prebuilds\/linux-x64\.node/);
+
+  // QEMU attaches a persistent QCOW2 disk; the guest initializes it once and
+  // mounts it as /home/tt, keeping downloads, user files, app settings and DB data.
+  const config = {
+    cpuCores: 2, memoryMb: 4096, diskPath: 'T-T/vm/disks/tt-windows.qcow2',
+    diskInterface: 'virtio', networkEnabled: true, vga: 'virtio',
+    displayMode: 'embedded', vncPort: 5901, qmpPort: 4444,
+    accel: 'tcg', clipboardSharing: false, sharedFolderEnabled: false
+  };
+  const { args } = buildQemuArgs(config, { accelAvailable: 'tcg', isoPath: 'T-T-OS-x64.iso' });
+  const driveIndex = args.indexOf('-drive');
+  assert.notEqual(driveIndex, -1);
+  assert.match(args[driveIndex + 1], /file=T-T\/vm\/disks\/tt-windows\.qcow2,format=qcow2/);
+  assert.ok(!args.includes('-snapshot'), 'persistent disk must never use QEMU snapshot mode');
+  assert.match(persistence, /mkfs\.ext4 -F -L TT-HOME/);
+  assert.match(persistence, /mount "\\$PART" "\\$USER_HOME"/);
+  assert.match(persistence, /\.tt-home-persistence/);
+  assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
+});
