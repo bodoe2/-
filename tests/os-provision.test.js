@@ -299,7 +299,7 @@ test('ISO contains the complete existing T-T desktop application and persistent 
     assert.match(builder, new RegExp('cp -r "\\$SRC_ROOT/' + source + '" "\\$APP_STAGE/"'));
   }
   assert.match(builder, /cp "\$SRC_ROOT\/package\.json" "\$APP_STAGE\/"/);
-  assert.match(builder, /cp -a "\\$APP_STAGE" "\\$ROOTFS\/opt\/tt-os"/);
+  assert.match(builder, /cp -a "\$APP_STAGE" "\$ROOTFS\/opt\/tt-os"/);
   assert.match(builder, /node_modules\/electron\/dist\/electron/);
   assert.match(builder, /better-sqlite3\/prebuilds\/linux-x64\.node/);
 
