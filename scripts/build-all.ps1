@@ -20,7 +20,8 @@ Write-Host ("Node.js: " + (& node --version))
 $vmDisplayJs = @(
     (Join-Path $root 'electron\vmDisplayBridge.js'),
     (Join-Path $root 'electron\main.js'),
-    (Join-Path $root 'electron\preload.js')
+    (Join-Path $root 'electron\preload.js'),
+    (Join-Path $root 'electron\guestFileLauncher.js')
 )
 foreach ($jsFile in $vmDisplayJs) {
     & node --check $jsFile
