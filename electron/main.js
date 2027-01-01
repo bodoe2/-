@@ -46,6 +46,7 @@ function createWindow() {
   const paths = ensureDirectories();
   app.setPath('userData', paths.browserProfile);
 
+  const ttOsKiosk = process.env.TT_OS_KIOSK === '1';
   mainWin = new BrowserWindow({
     width: 1120,
     height: 760,
@@ -54,6 +55,9 @@ function createWindow() {
     title: 'T-T',
     icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     autoHideMenuBar: true,
+    fullscreen: ttOsKiosk,
+    kiosk: ttOsKiosk,
+    frame: !ttOsKiosk,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
