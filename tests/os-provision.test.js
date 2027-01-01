@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { WslSetup, DISTRO, UAC_CANCELLED } = require('../electron/wslSetup');
 const { OsProvisioner } = require('../electron/osProvisioner');
+const { launchGuestFile } = require('../electron/guestFileLauncher');
 
 function machine({ wsl = true, distro = true, uac = 'ok', init = true, appx = false } = {}) {
   const m = { wsl, distro, calls: [], uptime: 10000, now: 20_000_000 };
@@ -152,7 +153,7 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
 });
 
 
-test('VM display stream is attached only inside the Virtual PC window', () => {
+test('T-T guest OS takes over the host viewer in borderless fullscreen', () => {
   const root = path.join(__dirname, '..');
   const bridge = fs.readFileSync(path.join(root, 'electron', 'vmDisplayBridge.js'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'electron', 'main.js'), 'utf8');
@@ -164,7 +165,57 @@ test('VM display stream is attached only inside the Virtual PC window', () => {
   assert.match(bridge, /setDisplayAttached\(attached\)/);
   assert.match(main, /vm:display-attach/);
   assert.match(preload, /attachDisplay: \(attached\)/);
-  assert.match(html, /tt-vm-display-slot/);
+  assert.match(html, /#vm-guest-screen\s*\{[^}]*position:\s*fixed/);
+  assert.match(html, /document\.body\.append\(guestScreen\)/);
   assert.match(html, /__TT_VM_WINDOW_ACTIVE/);
   assert.match(html, /#vm-guest-bar[^}]*display:\s*none\s*!important/s);
+  assert.match(main, /mainWin\.setKiosk\(true\)/);
+  assert.match(main, /mainWin\.setFullScreen\(true\)/);
+  assert.match(main, /const isNativeGuest = process\.env\.TT_OS_KIOSK === '1'/);
+  assert.match(main, /if \(!isNativeGuest\)\s*\{[\s\S]*?new VmManager/);
+});
+
+
+test('Linux guest downloads run only as confirmed Linux-native apps', () => {
+  const calls = [];
+  let chmodTarget = '';
+  const spawnFn = (command, args, options) => {
+    calls.push({ command, args, options });
+    return { unref() {} };
+  };
+  const common = {
+    platform: 'linux',
+    existsFn: () => true,
+    spawnFn,
+    chmodFn: (target) => { chmodTarget = target; }
+  };
+
+  const pending = launchGuestFile('/home/tt/Downloads/demo.AppImage', common);
+  assert.equal(pending.handled, true);
+  assert.equal(pending.needsConfirmation, true);
+  assert.equal(calls.length, 0);
+
+  const launched = launchGuestFile('/home/tt/Downloads/demo.AppImage', { ...common, confirmed: true });
+  assert.equal(launched.ok, true);
+  assert.equal(launched.guestNative, true);
+  assert.equal(chmodTarget, '/home/tt/Downloads/demo.AppImage');
+  assert.equal(calls[0].command, '/home/tt/Downloads/demo.AppImage');
+
+  const script = launchGuestFile('/home/tt/Downloads/tool.sh', { ...common, confirmed: true });
+  assert.equal(script.ok, true);
+  assert.equal(calls[1].command, '/bin/bash');
+  assert.deepEqual(calls[1].args, ['/home/tt/Downloads/tool.sh']);
+
+  const windowsExe = launchGuestFile('/home/tt/Downloads/setup.exe', common);
+  assert.equal(windowsExe.handled, true);
+  assert.equal(windowsExe.ok, false);
+  assert.match(windowsExe.error, /Windows 실행 파일/);
+});
+
+test('T-T OS ISO build marker advances to native desktop integration', () => {
+  const root = path.join(__dirname, '..');
+  const builder = fs.readFileSync(path.join(root, 'tt-os-iso', 'build-tt-iso.sh'), 'utf8');
+  const provisioner = fs.readFileSync(path.join(root, 'electron', 'osProvisioner.js'), 'utf8');
+  assert.match(builder, /2027\.01\.01-gui6/);
+  assert.match(provisioner, /2027\.01\.01-gui6/);
 });
