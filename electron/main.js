@@ -569,7 +569,7 @@ handleSafe('display:get-info', () => {
     height: d.size.height,
     scaleFactor: d.scaleFactor,
     canChangeHardwareResolution: false,
-    note: '모니터 하드웨어 해상도는 Windows 디스플레이 설정에서 변경해야 합니다.'
+    note: process.platform === 'win32' ? '모니터 하드웨어 해상도는 Windows 디스플레이 설정에서 변경해야 합니다.' : '해상도는 T-T OS 디스플레이 세션에서 관리됩니다.'
   };
 });
 
