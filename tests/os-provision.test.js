@@ -1,4 +1,4 @@
-// Simulates Windows: fake wsl.exe / powershell results, real provisioner code.
+// Provisioning tests for the WSL-free Windows portable build and Linux ISO builder.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -6,32 +6,8 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
-const { WslSetup, DISTRO, UAC_CANCELLED } = require('../electron/wslSetup');
 const { OsProvisioner } = require('../electron/osProvisioner');
 const { launchGuestFile } = require('../electron/guestFileLauncher');
-
-function machine({ wsl = true, distro = true, uac = 'ok', init = true, appx = false } = {}) {
-  const m = { wsl, distro, calls: [], uptime: 10000, now: 20_000_000 };
-  m.run = async (cmd, args) => {
-    const a = args.join(' ');
-    m.calls.push(`${path.win32.basename(cmd)} ${a}`);
-    const ok = (out = '') => ({ code: 0, out });
-    const fail = (code = 1, out = '') => ({ code, out });
-    if (cmd.endsWith('powershell.exe')) {
-      if (uac === 'cancel') return fail(UAC_CANCELLED);
-      return fail(3010);
-    }
-    if (cmd === 'ubuntu2404.exe') { m.distro = true; return ok(); }
-    if (a === '--status') return m.wsl ? ok() : fail();
-    if (a === '-l -q') return m.distro ? ok(`${DISTRO}\n`) : fail(4294967295);
-    if (a === '-l -v') return ok(`  NAME STATE VERSION\n* ${DISTRO} Stopped 2\n`);
-    if (a.startsWith('--install -d')) { if (!appx) m.distro = true; return ok(); }
-    if (a.endsWith('--exec true')) return init ? ok() : fail(1, 'first run not finished');
-    return ok();
-  };
-  m.setup = new WslSetup({ run: m.run, uptime: () => m.uptime, now: () => m.now });
-  return m;
-}
 
 function isoBytes() {
   const b = Buffer.alloc(0x10000);
@@ -39,9 +15,8 @@ function isoBytes() {
   return b;
 }
 
-/** Fake build process that writes what build-tt-iso.sh would write. */
 function fakeSpawn(seen, { exit = 0 } = {}) {
-  return (cmd, args) => {
+  return (cmd, args, options = {}) => {
     seen.push({ cmd, args });
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
@@ -49,12 +24,17 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
     setImmediate(() => {
       child.stdout.emit('data', '[4/7] rootfs\n');
       if (exit === 0) {
-        const out = args[args.length - 1];
+        const out = options.env && options.env.TT_OS_OUT_DIR
+          ? options.env.TT_OS_OUT_DIR
+          : args[args.length - 1];
+        fs.mkdirSync(out, { recursive: true });
         const data = isoBytes();
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso'), data);
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.sha256'), crypto.createHash('sha256').update(data).digest('hex'));
         fs.writeFileSync(path.join(out, 'T-T-OS-x64.iso.build-version'), '2027.01.01-gui9\n');
-      } else child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
+      } else {
+        child.stderr.emit('data', 'Could not resolve archive.ubuntu.com\n');
+      }
       child.emit('exit', exit);
     });
     return child;
@@ -62,70 +42,125 @@ function fakeSpawn(seen, { exit = 0 } = {}) {
 }
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ttos-'));
-const prov = (root, m, seen, opts) => new OsProvisioner(root, {
-  platform: 'win32', wslSetup: m.setup, spawnFn: fakeSpawn(seen, opts), projectRoot: path.join(__dirname, '..'),
-  // These tests cover the legacy WSL fallback; isolate them from the CI-downloaded bundled ISO.
-  bundledIsoDir: path.join(root, 'no-bundled-iso')
-});
+const projectRoot = path.join(__dirname, '..');
+
+function provisioner(root, seen = [], opts = {}, platform = 'linux') {
+  return new OsProvisioner(root, {
+    platform,
+    spawnFn: fakeSpawn(seen, opts),
+    projectRoot,
+    bundledIsoDir: path.join(root, 'bundled')
+  });
+}
+
 const run = (p, extra = {}) => p.ensureIsoBuiltOnce({ minIsoBytes: 1, ...extra });
 
-test('no WSL: asks first, never elevates on its own', async () => {
-  const m = machine({ wsl: false, distro: false });
-  const res = await run(prov(tmp(), m, []));
-  assert.equal(res.phase, 'needs-wsl');
-  assert.ok(!m.calls.some(c => c.startsWith('powershell')));
+async function writeIsoBundle(dir, version = '2027.01.01-gui9') {
+  fs.mkdirSync(dir, { recursive: true });
+  const iso = path.join(dir, 'T-T-OS-x64.iso');
+  fs.writeFileSync(iso, isoBytes());
+  fs.truncateSync(iso, 200 * 1024 * 1024);
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(iso)) hash.update(chunk);
+  fs.writeFileSync(iso + '.sha256', hash.digest('hex') + '  T-T-OS-x64.iso\n');
+  fs.writeFileSync(iso + '.build-version', version + '\n');
+  return iso;
+}
+
+function forbiddenWsl() {
+  let calls = 0;
+  return {
+    get calls() { return calls; },
+    async detect() { calls++; throw new Error('WSL must not be invoked by the portable build'); },
+    async prepare() { calls++; throw new Error('WSL must not be invoked by the portable build'); }
+  };
+}
+
+test('Windows portable provisioning imports the bundled ISO without WSL', async () => {
+  const root = tmp();
+  const bundled = path.join(root, 'bundled');
+  await writeIsoBundle(bundled);
+  const wsl = forbiddenWsl();
+  const p = new OsProvisioner(path.join(root, 'user-data'), {
+    platform: 'win32',
+    projectRoot,
+    bundledIsoDir: bundled,
+    wslSetup: wsl,
+    spawnFn: fakeSpawn([])
+  });
+
+  const result = await run(p);
+  assert.equal(result.ok, true, result.error || 'bundled ISO should be imported');
+  assert.equal(result.bundled, true);
+  assert.equal(fs.existsSync(p.dirs.isoPath), true);
+  assert.equal(wsl.calls, 0, 'Windows portable provisioning must never call WSL');
 });
 
-test('cancelled UAC is reported, not treated as success', async () => {
-  const m = machine({ wsl: false, distro: false, uac: 'cancel' });
-  const res = await run(prov(tmp(), m, []), { allowSetup: true });
-  assert.equal(res.ok, false);
-  assert.equal(res.phase, 'needs-wsl');
+test('Windows portable provisioning fails clearly when its bundled ISO is missing and never falls back to WSL', async () => {
+  const root = tmp();
+  const wsl = forbiddenWsl();
+  const p = new OsProvisioner(path.join(root, 'user-data'), {
+    platform: 'win32',
+    projectRoot,
+    bundledIsoDir: path.join(root, 'missing-bundle'),
+    wslSetup: wsl,
+    spawnFn: fakeSpawn([])
+  });
+
+  const result = await run(p);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /ISO|Setup/i);
+  assert.equal(wsl.calls, 0);
 });
 
-test('WSL install needs a reboot, then resumes and builds', async () => {
-  const root = tmp(); const seen = [];
-  const m = machine({ wsl: false, distro: false });
-  assert.equal((await run(prov(root, m, seen), { allowSetup: true })).phase, 'needs-reboot');
-  assert.equal((await run(prov(root, m, seen))).phase, 'needs-reboot', 'still pending without reboot');
-  assert.equal(seen.length, 0);
-  m.wsl = true; m.uptime = 1; m.now = 30_000_000;
-  const res = await run(prov(root, m, seen));
-  assert.equal(res.ok, true);
-  assert.ok(m.calls.some(c => c.includes(`--install -d ${DISTRO} --no-launch`)));
+test('Windows portable provisioning rejects a corrupt bundled ISO without invoking WSL', async () => {
+  const root = tmp();
+  const bundled = path.join(root, 'bundled');
+  const iso = await writeIsoBundle(bundled);
+  fs.writeFileSync(iso + '.sha256', '0'.repeat(64) + '\n');
+  const wsl = forbiddenWsl();
+  const p = new OsProvisioner(path.join(root, 'user-data'), {
+    platform: 'win32',
+    projectRoot,
+    bundledIsoDir: bundled,
+    wslSetup: wsl,
+    spawnFn: fakeSpawn([])
+  });
+
+  const result = await run(p);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /SHA256|체크섬|무결성/i);
+  assert.equal(wsl.calls, 0);
 });
 
-test('missing distro installs without admin (store image path)', async () => {
+test('valid Linux-host ISO is reused; ISO without SHA256 is rebuilt', async () => {
+  const root = tmp();
   const seen = [];
-  const m = machine({ distro: false, appx: true });
-  const res = await run(prov(tmp(), m, seen));
-  assert.equal(res.ok, true);
-  assert.ok(m.calls.includes('ubuntu2404.exe install --root'));
-  assert.deepEqual(seen[0].args.slice(0, 7), ['-d', DISTRO, '-u', 'root', '--exec', 'bash', '-c']);
-});
-
-test('distro that cannot start asks for its first-time setup', async () => {
-  assert.equal((await run(prov(tmp(), machine({ init: false }), []))).phase, 'needs-init');
-});
-
-test('valid ISO is reused; ISO without SHA256 is rebuilt', async () => {
-  const root = tmp(); const seen = [];
-  await run(prov(root, machine(), seen));
-  assert.equal((await run(prov(root, machine(), seen))).reused, true);
+  await run(provisioner(root, seen));
+  const reused = await run(provisioner(root, seen));
+  assert.equal(reused.reused, true);
   assert.equal(seen.length, 1);
+
   fs.unlinkSync(path.join(root, 'os', 'iso', 'T-T-OS-x64.iso.sha256'));
-  assert.equal((await run(prov(root, machine(), seen))).reused, false);
+  const rebuilt = await run(provisioner(root, seen));
+  assert.equal(rebuilt.ok, true);
+  assert.equal(rebuilt.reused, false);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].cmd, 'bash');
+});
+
+test('failed Linux-host ISO build reports an error and a retry succeeds', async () => {
+  const root = tmp();
+  const seen = [];
+  const first = provisioner(root, seen, { exit: 100 });
+  const failed = await run(first);
+  assert.equal(failed.ok, false);
+  assert.equal(first.state.phase, 'error');
+
+  const retry = await run(provisioner(root, seen), { forceRetry: true });
+  assert.equal(retry.ok, true);
   assert.equal(seen.length, 2);
 });
-
-test('failed build shows an error and retry works', async () => {
-  const root = tmp(); const seen = [];
-  const p = prov(root, machine(), seen, { exit: 100 });
-  assert.equal((await run(p)).ok, false);
-  assert.equal(p.state.phase, 'error');
-  assert.equal((await run(prov(root, machine(), seen), { forceRetry: true })).ok, true);
-});
-
 
 test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   const root = path.join(__dirname, '..');
@@ -254,35 +289,6 @@ test('QEMU virtio display requests a full-HD T-T desktop', () => {
   assert.ok(args.includes('virtio-vga,xres=1920,yres=1080'));
   assert.ok(args.includes('-vnc'));
   assert.ok(args.includes('127.0.0.1:1'));
-});
-
-
-test('Windows setup imports the verified bundled ISO without invoking WSL', async () => {
-  const root = tmp();
-  const bundled = path.join(root, 'bundled');
-  const data = Buffer.alloc(0x10000);
-  data.write('CD001', 0x8001);
-  fs.mkdirSync(bundled, { recursive: true });
-  const iso = path.join(bundled, 'T-T-OS-x64.iso');
-  fs.writeFileSync(iso, data);
-  fs.truncateSync(iso, 200 * 1024 * 1024);
-  const bundledHash = crypto.createHash('sha256');
-  for await (const chunk of fs.createReadStream(iso)) bundledHash.update(chunk);
-  fs.writeFileSync(`${iso}.sha256`, bundledHash.digest('hex'));
-  fs.writeFileSync(`${iso}.build-version`, '2027.01.01-gui9\\n');
-  const m = machine({ wsl: false, distro: false });
-  const p = new OsProvisioner(path.join(root, 'user-data'), {
-    platform: 'win32',
-    projectRoot: path.join(__dirname, '..'),
-    bundledIsoDir: bundled,
-    wslSetup: m.setup,
-    spawnFn: fakeSpawn([])
-  });
-  const imported = await p.installBundledIsoIfAvailable();
-  assert.equal(imported.ok, true, imported.reason || 'bundled ISO must verify and import');
-  assert.equal(fs.existsSync(p.dirs.isoPath), true);
-  assert.equal(fs.readFileSync(`${p.dirs.isoPath}.build-version`, 'utf8').trim(), '2027.01.01-gui9');
-  assert.equal(m.calls.length, 0, 'bundled ISO import must not call wsl.exe');
 });
 
 
