@@ -689,6 +689,10 @@ handleSafe('vm:reconnect-display', async () => {
   const bridgeInfo = await vmDisplay.start();
   return { ok: true, wsUrl: bridgeInfo.wsUrl, alreadyRunning: true, config: cfg };
 });
+handleSafe('vm:display-attach', (_e, attached) => {
+  if (!vmDisplay) return { ok: false, error: 'VM 디스플레이 브리지가 준비되지 않았습니다.' };
+  return { ok: true, attached: vmDisplay.setDisplayAttached(Boolean(attached)) };
+});
 handleSafe('vm:verify-disk-boot', async () => {
   if (!vm) return { ok: false, error: 'VM 관리자가 초기화되지 않았습니다.' };
   const env = await vm.probeEnvironment();
