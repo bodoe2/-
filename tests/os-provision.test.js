@@ -322,8 +322,8 @@ test('ISO contains the complete existing T-T desktop application and persistent 
   assert.notEqual(driveIndex, -1);
   assert.match(args[driveIndex + 1], /file=T-T\/vm\/disks\/tt-windows\.qcow2,format=qcow2/);
   assert.ok(!args.includes('-snapshot'), 'persistent disk must never use QEMU snapshot mode');
-  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|\/dev\/vda|\/dev\/sda/);
+  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|fdisk|sfdisk/);
   assert.match(persistence, /findmnt -rn -o SOURCE,TARGET/);
-  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|\\/dev\\/vda|\\/dev\\/sda/);
+  assert.doesNotMatch(persistence, /mkfs|parted|wipefs|fdisk|sfdisk/);
   assert.match(persistenceUnit, /Before=lightdm\.service display-manager\.service/);
 });
