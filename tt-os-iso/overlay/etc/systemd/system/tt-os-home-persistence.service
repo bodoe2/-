@@ -1,7 +1,6 @@
 [Unit]
-Description=Initialize and mount persistent T-T user storage
-Wants=systemd-udev-settle.service
-After=systemd-udev-settle.service local-fs.target
+Description=Detect T-T OS Casper persistent overlay
+After=local-fs.target
 Before=lightdm.service display-manager.service
 
 [Service]
