@@ -130,6 +130,10 @@ $packedQemuDir = Join-Path $packedResources 'qemu'
 $packedQemu = Join-Path $packedQemuDir 'qemu-system-x86_64.exe'
 $packedQemuImg = Join-Path $packedQemuDir 'qemu-img.exe'
 $packedIsoBuilder = Join-Path $packedResources 'tt-os-iso\build-tt-iso.sh'
+$packedTtSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\tt-os-session.sh'
+$packedTtResolution = Join-Path $packedResources 'tt-os-iso\overlay\usr\local\bin\tt-os-set-resolution.sh'
+$packedLightdmConfig = Join-Path $packedResources 'tt-os-iso\overlay\etc\lightdm\lightdm.conf.d\50-tt-autologin.conf'
+$packedTtDesktopSession = Join-Path $packedResources 'tt-os-iso\overlay\usr\share\xsessions\tt-kiosk.desktop'
 
 foreach ($requiredFile in @(
     $packedAppManifest,
@@ -140,7 +144,11 @@ foreach ($requiredFile in @(
     $packedSqlite,
     $packedQemu,
     $packedQemuImg,
-    $packedIsoBuilder
+    $packedIsoBuilder,
+    $packedTtSession,
+    $packedTtResolution,
+    $packedLightdmConfig,
+    $packedTtDesktopSession
 )) {
     if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
         throw "Required packaged file is missing: $requiredFile"
