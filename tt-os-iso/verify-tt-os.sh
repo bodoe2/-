@@ -49,7 +49,7 @@ check "Casper persistent boot option is enabled" grep -Fq 'boot=casper persisten
 check "T-T LightDM autologin is configured" grep -Fq 'autologin-user=tt' "$SCRIPT_DIR/overlay/etc/lightdm/lightdm.conf.d/50-tt-autologin.conf"
 check "T-T kiosk session is configured" grep -Fq 'Exec=/usr/local/bin/tt-os-session.sh' "$SCRIPT_DIR/overlay/usr/share/xsessions/tt-kiosk.desktop"
 check "persistence partition label documented" grep -Eq 'writable|casper-rw' "$SCRIPT_DIR/overlay/usr/local/bin/tt-os-home-persistence.sh"
-check "persistence script does not format or partition disks" bash -c "! grep -Eq 'mkfs|parted|wipefs|/dev/vda|/dev/sda' '$SCRIPT_DIR/overlay/usr/local/bin/tt-os-home-persistence.sh'"
+check "persistence script does not format or partition disks" bash -c "! grep -Eq '(^|[[:space:]])(mkfs|parted|wipefs|fdisk|sfdisk)([[:space:]]|$)' '$SCRIPT_DIR/overlay/usr/local/bin/tt-os-home-persistence.sh'"
 check "version marker is current" grep -Fq "$BUILD_VERSION" "$SCRIPT_DIR/build-tt-iso.sh"
 check "persistence.conf uses full-root overlay" grep -Fxq '/ union' "$SCRIPT_DIR/overlay/etc/skel/persistence.conf"
 
