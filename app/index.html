@@ -6331,7 +6331,9 @@ class OptimizedRfbClient {
 
   let rfb = null;
   let fitMode = true;
-  let guestW = 1024, guestH = 768;
+  let guestW = 1920, guestH = 1080;
+  let guestAutoFullscreen = false;
+  let fullscreenAction = Promise.resolve();
   let currentProfile = 'balanced';
   let currentWsUrl = '';
   let vmRunning = false;
@@ -6339,6 +6341,42 @@ class OptimizedRfbClient {
   let reconnectAttempts = 0;
   let reconnectTimer = 0;
   const MAX_RECONNECT = 12;
+
+  const enterGuestPresentation = () => {
+    fullscreenAction = fullscreenAction.then(async () => {
+      try {
+        const alreadyFullscreen = await window.electronAPI?.winCtl?.isFullScreen?.();
+        if (!alreadyFullscreen) {
+          const entered = await window.electronAPI?.winCtl?.setFullScreen?.(true);
+          guestAutoFullscreen = Boolean(entered);
+        }
+      } catch {}
+      setTimeout(applyCanvasFit, 180);
+    }).catch(() => {});
+    return fullscreenAction;
+  };
+
+  const leaveGuestPresentation = () => {
+    fullscreenAction = fullscreenAction.then(async () => {
+      if (guestAutoFullscreen) {
+        guestAutoFullscreen = false;
+        try { await window.electronAPI?.winCtl?.setFullScreen?.(false); } catch {}
+      }
+      setTimeout(applyCanvasFit, 160);
+    }).catch(() => {});
+    return fullscreenAction;
+  };
+
+  const revealGuestScreen = () => {
+    if (guestScreen) guestScreen.hidden = false;
+    enterGuestPresentation();
+    setTimeout(applyCanvasFit, 240);
+  };
+
+  const concealGuestScreen = () => {
+    if (guestScreen) guestScreen.hidden = true;
+    leaveGuestPresentation();
+  };
 
   const applyCanvasFit = () => {
     if (!guestStage || !guestCanvas) return;
@@ -6380,8 +6418,8 @@ class OptimizedRfbClient {
     await window.electronAPI?.winCtl?.setFullScreen?.(!isFs);
     setTimeout(applyCanvasFit, 120);
   };
-  if (btnCfg) btnCfg.onclick = () => { rfb?.releaseAllInputs?.(); guestScreen.hidden = true; open('Virtual PC'); };
-  if (btnShell) btnShell.onclick = () => { rfb?.releaseAllInputs?.(); guestScreen.hidden = true; };
+  if (btnCfg) btnCfg.onclick = () => { rfb?.releaseAllInputs?.(); concealGuestScreen(); open('Virtual PC'); };
+  if (btnShell) btnShell.onclick = () => { rfb?.releaseAllInputs?.(); concealGuestScreen(); };
   if (btnReconnectNow) btnReconnectNow.onclick = () => {
     clearTimeout(reconnectTimer);
     reconnectAttempts = 0;
@@ -6394,7 +6432,7 @@ class OptimizedRfbClient {
     const res = await window.electronAPI?.vm?.stopGraceful?.();
     if (res?.ok) {
       rfb?.close();
-      guestScreen.hidden = true;
+      concealGuestScreen();
       hideBootOverlay();
       toast('가상 OS가 안전하게 저장되고 종료되었습니다.');
     } else {
@@ -6432,7 +6470,7 @@ class OptimizedRfbClient {
     if (reconnectAttempts >= MAX_RECONNECT) {
       if (reconnectBanner) reconnectBanner.hidden = true;
       guestCanvas.classList.remove('reconnecting');
-      guestScreen.hidden = true;
+      concealGuestScreen();
       handleBootProblem(`게스트 화면 재연결에 ${MAX_RECONNECT}회 실패했습니다.\n(${detail || 'VNC 연결 끊김'})`, null);
       return;
     }
@@ -6479,7 +6517,7 @@ class OptimizedRfbClient {
           updatePill('running', '● VM 화면 (noVNC)');
           guestDispLabel.className = 'tt-vm-badge running';
           guestDispLabel.textContent = '● 실제 게스트 화면 (noVNC)';
-          guestScreen.hidden = false;
+          revealGuestScreen();
           hideBootOverlay();
         });
         let novncConnected = false;
@@ -6523,7 +6561,7 @@ class OptimizedRfbClient {
           updatePill('running', '● VM 화면 연결됨');
           guestDispLabel.className = 'tt-vm-badge running';
           guestDispLabel.textContent = `● 실제 게스트 화면 (${detail || '연결됨'})`;
-          guestScreen.hidden = false;
+          revealGuestScreen();
           hideBootOverlay();
           applyCanvasFit();
           guestCanvas.focus();
@@ -6653,14 +6691,14 @@ class OptimizedRfbClient {
       } else if (st.state === 'error') {
         vmRunning = false;
         clearTimeout(reconnectTimer);
-        guestScreen.hidden = true;
+        concealGuestScreen();
         updatePill('error', '● 오류');
         if (st.lastError) handleBootProblem(st.lastError, null);
       } else {
         vmRunning = false;
         clearTimeout(reconnectTimer);
         rfb?.close();
-        guestScreen.hidden = true;
+        concealGuestScreen();
         updatePill('', '● VM 중지됨');
       }
     });
