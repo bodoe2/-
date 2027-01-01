@@ -6393,9 +6393,15 @@ class OptimizedRfbClient {
   };
 
   if (typeof ResizeObserver === 'function' && guestStage) {
-    new ResizeObserver(() => applyCanvasFit()).observe(guestStage);
+    new ResizeObserver(() => {
+      applyCanvasFit();
+      rfb?.setFit?.(fitMode);
+    }).observe(guestStage);
   }
-  window.addEventListener('resize', applyCanvasFit);
+  window.addEventListener('resize', () => {
+    applyCanvasFit();
+    rfb?.setFit?.(fitMode);
+  });
 
   if (pill) pill.onclick = () => open('Virtual PC');
   if (profileSel) profileSel.onchange = async () => {
