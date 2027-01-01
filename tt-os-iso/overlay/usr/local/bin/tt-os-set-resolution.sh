@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prefer a real 1920x1080 desktop mode on QEMU's virtual display.
-# Fall back to the best mode advertised by the active virtual monitor.
+# Keep the guest on one deterministic 1920x1080 virtual monitor.
+# Disabling secondary connected outputs prevents a second desktop strip from
+# extending beyond the noVNC viewport.
 set -u
 
 command -v xrandr >/dev/null 2>&1 || exit 0
@@ -10,24 +11,23 @@ if ! xrandr --query 2>/dev/null | grep -Fq "$MODE"; then
   xrandr --newmode "$MODE" 148.50 1920 2008 2052 2200 1080 1084 1089 1125 -hsync +vsync >/dev/null 2>&1 || true
 fi
 
-CONNECTED="$(xrandr --query 2>/dev/null | awk '$2 == "connected" { print $1 }')"
-while IFS= read -r output; do
-  [ -n "$output" ] || continue
-  xrandr --addmode "$output" "$MODE" >/dev/null 2>&1 || true
-  if xrandr --output "$output" --mode "$MODE" >/dev/null 2>&1; then
-    xrandr --fb 1920x1080 >/dev/null 2>&1 || true
-    exit 0
-  fi
-done <<EOF
-$CONNECTED
-EOF
+mapfile -t CONNECTED < <(xrandr --query 2>/dev/null | awk '$2 == "connected" { print $1 }')
+[ "${#CONNECTED[@]}" -gt 0 ] || exit 0
 
-# Some virtual display drivers expose only their own preferred mode list.
-while IFS= read -r output; do
-  [ -n "$output" ] || continue
-  xrandr --output "$output" --auto >/dev/null 2>&1 || true
-done <<EOF
-$CONNECTED
-EOF
+PRIMARY="${CONNECTED[0]}"
+xrandr --addmode "$PRIMARY" "$MODE" >/dev/null 2>&1 || true
 
+if xrandr --output "$PRIMARY" --mode "$MODE" --pos 0x0 --primary >/dev/null 2>&1; then
+  for output in "${CONNECTED[@]}"; do
+    [ "$output" = "$PRIMARY" ] || xrandr --output "$output" --off >/dev/null 2>&1 || true
+  done
+  xrandr --fb 1920x1080 >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# Driver fallback: use one preferred mode, but still disable every other output.
+xrandr --output "$PRIMARY" --auto --pos 0x0 --primary >/dev/null 2>&1 || true
+for output in "${CONNECTED[@]}"; do
+  [ "$output" = "$PRIMARY" ] || xrandr --output "$output" --off >/dev/null 2>&1 || true
+done
 exit 0
