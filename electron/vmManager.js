@@ -203,7 +203,14 @@ function buildQemuArgs(config, { accelAvailable = 'tcg', isoPath = '' } = {}) {
 
   // Graphics & input: embedded localhost VNC (renders inside T-T window!) by default
   const vgaType = ['virtio', 'std', 'qxl'].includes(config.vga) ? config.vga : 'virtio';
-  args.push('-vga', vgaType, '-usb', '-device', 'usb-tablet');
+  if (vgaType === 'virtio') {
+    // QEMU's virtio-vga defaults to 1280x800. Declare the intended desktop
+    // geometry explicitly so the live T-T session does not boot as a tiny panel.
+    args.push('-device', 'virtio-vga,xres=1920,yres=1080');
+  } else {
+    args.push('-vga', vgaType);
+  }
+  args.push('-usb', '-device', 'usb-tablet');
   if (config.displayMode !== 'external') {
     const vncDisplay = Math.max(0, (Number(config.vncPort) || 5901) - 5900);
     args.push('-display', 'none', '-vnc', `127.0.0.1:${vncDisplay}`);
