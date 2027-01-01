@@ -6,6 +6,7 @@
 set -u
 export LANG=ko_KR.UTF-8
 export ELECTRON_DISABLE_SANDBOX=1
+export TT_OS_KIOSK=1
 
 APP_DIR="/opt/tt-os"
 ELECTRON_BIN="$APP_DIR/node_modules/electron/dist/electron"
