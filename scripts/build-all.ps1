@@ -17,6 +17,19 @@ if ($null -eq $nodeCommand) {
 }
 Write-Host ("Node.js: " + (& node --version))
 
+$vmDisplayJs = @(
+    (Join-Path $root 'electron\vmDisplayBridge.js'),
+    (Join-Path $root 'electron\main.js'),
+    (Join-Path $root 'electron\preload.js')
+)
+foreach ($jsFile in $vmDisplayJs) {
+    & node --check $jsFile
+    if ($LASTEXITCODE -ne 0) {
+        throw "JavaScript syntax check failed: $jsFile"
+    }
+}
+Write-Host '[OK] VM display bridge and Electron IPC files pass JavaScript syntax checks.'
+
 $currentStep = '[2/7] Install project dependencies and verify native binaries'
 Write-Host "--- $currentStep ---"
 & npm install --no-audit --no-fund --ignore-scripts
