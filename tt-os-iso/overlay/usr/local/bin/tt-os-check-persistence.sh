@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Detects whether this T-T OS session has a real persistent storage overlay
-# (ext4 partition labeled 'writable', Ubuntu casper).
-# Writes /run/tt-os-persistence-status.json for honest reporting.
-
+# Reports whether T-T user files, downloads and settings are on the persistent VM disk.
 set -u
 STATUS_FILE="/run/tt-os-persistence-status.json"
 PERSISTENT="false"
 BACKING=""
-WARNING="영구 저장 영역(writable 파티션)이 감지되지 않았습니다. 재부팅 시 새 파일·설정·앱 데이터가 사라질 수 있습니다."
+WARNING="T-T 사용자 홈 저장 디스크가 감지되지 않았습니다. 현재 세션의 다운로드·설정은 재부팅 후 사라질 수 있습니다."
 
-# Ubuntu casper: 라벨이 writable 인 파티션이 실제로 마운트된 경우만 영구 저장으로 판정
-DEV="$(readlink -f /dev/disk/by-label/writable 2>/dev/null || true)"
-if [[ -b "$DEV" ]] && grep -q "^$DEV " /proc/mounts; then
-  PERSISTENT="true"
-  BACKING="$DEV"
-  WARNING=""
+SOURCE="$(findmnt -n -o SOURCE --target /home/tt 2>/dev/null || true)"
+if [[ -n "$SOURCE" ]]; then
+  LABEL="$(blkid -s LABEL -o value "$SOURCE" 2>/dev/null || true)"
+  if [[ "$LABEL" == "TT-HOME" ]]; then
+    PERSISTENT="true"
+    BACKING="$SOURCE"
+    WARNING=""
+  fi
 fi
 
 mkdir -p /run
@@ -28,7 +27,7 @@ cat > "$STATUS_FILE" << JSON
 JSON
 
 if [[ "$PERSISTENT" == "true" ]]; then
-  echo "[PERSISTENCE] Active (backing=$BACKING)"
+  echo "[PERSISTENCE] Active (T-T home on $BACKING)"
 else
   echo "[PERSISTENCE] VOLATILE MODE - $WARNING"
 fi
