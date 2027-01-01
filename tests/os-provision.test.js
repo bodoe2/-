@@ -143,7 +143,7 @@ test('T-T OS boots directly to graphical kiosk session at full HD', () => {
   assert.match(launcher, /TT_OS_KIOSK=1/);
   assert.match(lightdm, /autologin-session=tt-kiosk/);
   assert.ok(desktop.includes('Exec=/usr/local/bin/tt-os-session.sh'));
-  assert.match(builder, /default\\.plymouth/);
+  assert.ok(builder.includes('default.plymouth'));
   assert.match(splash, /Window.SetBackgroundTopColor/);
   assert.match(splash, /Image.Text\("T-T"/);
   assert.match(splashTheme, /ModuleName=script/);
